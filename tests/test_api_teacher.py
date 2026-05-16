@@ -2841,3 +2841,48 @@ class TestTopicVideoKind:
         data = resp.json()
         assert data["ok"] is False
         assert "details" in data
+
+
+class TestAutoGenerate:
+    """スクリプト自動生成APIのテスト"""
+
+    def test_generate_not_found(self, api_client):
+        """存在しないレッスンへの生成リクエストは ok=False"""
+        resp = api_client.post("/api/lessons/9999/generate?lang=ja&generator=gemini")
+        assert resp.json()["ok"] is False
+
+    def test_generate_starts_and_status_idle_before_start(self, api_client):
+        """未開始のレッスンは generate-status が idle を返す"""
+        r = api_client.post("/api/lessons", json={"name": "GenTest"})
+        lid = r.json()["lesson"]["id"]
+        resp = api_client.get(f"/api/lessons/{lid}/generate-status?lang=ja&generator=gemini")
+        data = resp.json()
+        assert data["ok"] is True
+        assert data["status"]["state"] == "idle"
+
+    def test_generate_starts_task(self, api_client):
+        """generate エンドポイントがバックグラウンドタスクを起動する"""
+        r = api_client.post("/api/lessons", json={"name": "GenTask"})
+        lid = r.json()["lesson"]["id"]
+
+        mock_sections = [
+            {
+                "section_type": "introduction",
+                "title": "導入",
+                "content": "こんにちは",
+                "tts_text": "こんにちは",
+                "display_text": "導入",
+                "emotion": "excited",
+                "dialogues": [],
+                "display_properties": {"maxHeight": 25, "fontSize": 1.8},
+            }
+        ]
+
+        async def fake_generate(lesson_id, lang):
+            return {"sections": mock_sections, "plan_summary": "テスト", "raw_output": "[]", "prompt": {}}
+
+        with patch("src.lesson_generator.generator.generate_lesson_sections", new=fake_generate):
+            resp = api_client.post(f"/api/lessons/{lid}/generate?lang=ja&generator=gemini")
+            data = resp.json()
+            assert data["ok"] is True
+            assert "task_key" in data

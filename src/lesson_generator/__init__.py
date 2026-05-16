@@ -26,6 +26,11 @@ from .extractor import (
     extract_text_from_url,
 )
 
+# --- generator ---
+from .generator import (
+    generate_lesson_sections,
+)
+
 # --- improver ---
 from .improver import (
     _load_prompt,

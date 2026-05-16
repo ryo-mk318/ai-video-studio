@@ -385,12 +385,22 @@ async function buildLessonItem(lessonId) {
     // モードB: インポート済み
     step2Html += `<div class="lesson-success-banner">\u2705 ${sections.length} セクション、${totalDlgs} 発話をインポート済み</div>`;
     step2Html += `<details style="margin-bottom:8px;">
-      <summary style="cursor:pointer; font-weight:600; font-size:0.78rem; color:#6a1b9a; padding:4px 0;">再インポート / 更新</summary>
-      <div style="margin-top:6px;">${_buildImportArea(lessonId, lang, lesson.name, sources.length)}</div>
+      <summary style="cursor:pointer; font-weight:600; font-size:0.78rem; color:#6a1b9a; padding:4px 0;">再生成 / 再インポート</summary>
+      <div style="margin-top:6px;">
+        ${_buildAutoGenerateArea(lessonId, lang, hasSources)}
+        <details style="margin-top:4px;">
+          <summary style="cursor:pointer; font-size:0.75rem; color:#9e9e9e; padding:2px 0;">手動JSON貼り付け</summary>
+          <div style="margin-top:4px;">${_buildImportArea(lessonId, lang)}</div>
+        </details>
+      </div>
     </details>`;
   } else {
-    // モードA: 未作成 — 手順ガイド付き
-    step2Html += _buildImportArea(lessonId, lang, lesson.name, sources.length);
+    // モードA: 未作成
+    step2Html += _buildAutoGenerateArea(lessonId, lang, hasSources);
+    step2Html += `<details style="margin-bottom:8px;">
+      <summary style="cursor:pointer; font-size:0.75rem; color:#9e9e9e; padding:2px 0;">手動JSON貼り付け</summary>
+      <div style="margin-top:4px;">${_buildImportArea(lessonId, lang)}</div>
+    </details>`;
   }
 
   // プロンプト折りたたみ（共通）
@@ -1369,36 +1379,31 @@ async function importClaudeSections(lessonId, lang) {
 
 // --- インラインJSONインポート ---
 
-function _buildImportArea(lessonId, lang, lessonName, sourceCount) {
-  const cliCmd = `授業生成「#${lessonId} ${lessonName || ''} (${sourceCount || 0}ソース)」`;
-  const stepStyle = 'display:flex; align-items:flex-start; gap:6px; margin-bottom:6px;';
-  const numStyle = 'flex-shrink:0; width:20px; height:20px; background:#7b1fa2; color:#fff; border-radius:50%; font-size:0.7rem; font-weight:700; display:flex; align-items:center; justify-content:center;';
-  const textStyle = 'font-size:0.8rem; color:#333; line-height:1.5;';
-  return `<div style="margin-bottom:10px;">
-      <div style="${stepStyle}">
-        <span style="${numStyle}">1</span>
-        <span style="${textStyle}">下のコマンドをコピー</span>
-      </div>
-      <div class="lesson-cli-command" style="margin-left:26px; margin-bottom:8px;">
-        <code>${esc(cliCmd)}</code>
-        <button onclick="_copyToClipboard('${esc(cliCmd.replace(/'/g, "\\'"))}', this)" style="padding:3px 10px; background:#6a1b9a; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.72rem; white-space:nowrap;">コピー</button>
-      </div>
-      <div style="${stepStyle}">
-        <span style="${numStyle}">2</span>
-        <span style="${textStyle}">Claude Codeに貼り付けて実行 → スクリプトが自動生成される</span>
-      </div>
-      <div style="${stepStyle}">
-        <span style="${numStyle}">3</span>
-        <span style="${textStyle}">生成されたJSONを下に貼り付けて「インポート」</span>
-      </div>
+function _buildImportArea(lessonId, lang) {
+  return `<div class="lesson-import-area">
+    <textarea rows="6" placeholder='JSONをここに貼り付け&#10;[{"section_type": "introduction", ...}]'></textarea>
+    <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+      <button onclick="importClaudeSectionsInline(${lessonId}, '${lang}', this)" style="padding:6px 18px; background:#6a1b9a; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.85rem; font-weight:600;">インポート</button>
+      <span class="import-inline-status" style="font-size:0.75rem; color:#8a7a9a;"></span>
     </div>
-    <div class="lesson-import-area">
-      <textarea rows="6" placeholder='Claude Codeが出力したJSONをここに貼り付け&#10;[{"section_type": "introduction", ...}]'></textarea>
-      <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
-        <button onclick="importClaudeSectionsInline(${lessonId}, '${lang}', this)" style="padding:6px 18px; background:#6a1b9a; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.85rem; font-weight:600;">インポート</button>
-        <span class="import-inline-status" style="font-size:0.75rem; color:#8a7a9a;"></span>
-      </div>
-    </div>`;
+  </div>`;
+}
+
+function _buildAutoGenerateArea(lessonId, lang, hasSources) {
+  const btnStyle = hasSources
+    ? 'padding:8px 20px; background:#6a1b9a; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:0.9rem; font-weight:700;'
+    : 'padding:8px 20px; background:#bbb; color:#fff; border:none; border-radius:6px; cursor:not-allowed; font-size:0.9rem; font-weight:700;';
+  const hint = hasSources
+    ? ''
+    : '<span style="font-size:0.78rem; color:#b71c1c; margin-left:8px;">教材ソース（画像/URL）を追加してから生成してください</span>';
+  return `<div class="auto-generate-area" style="margin-bottom:10px;">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+      <button class="auto-generate-btn" onclick="startAutoGenerate(${lessonId}, '${lang}', this)"
+        style="${btnStyle}"${hasSources ? '' : ' disabled'}>AIでスクリプト生成</button>
+      ${hint}
+    </div>
+    <div class="auto-generate-status-${lessonId}" style="margin-top:8px;"></div>
+  </div>`;
 }
 
 function _copyToClipboard(text, btn) {
@@ -1644,6 +1649,87 @@ let _lessonStatusTimer = null;
 function startLessonStatusPolling() {}
 function stopLessonStatusPolling() {
   if (_lessonStatusTimer) { clearInterval(_lessonStatusTimer); _lessonStatusTimer = null; }
+}
+
+// --- スクリプト自動生成 ---
+
+let _autoGenerateTimers = {};
+
+async function startAutoGenerate(lessonId, lang, btnEl) {
+  const generator = 'gemini';
+  btnEl.disabled = true;
+  btnEl.textContent = '生成中...';
+
+  const res = await api('POST', `/api/lessons/${lessonId}/generate?lang=${lang}&generator=${generator}`);
+  if (!res || !res.ok) {
+    btnEl.disabled = false;
+    btnEl.textContent = 'AIでスクリプト生成';
+    showToast('生成開始エラー: ' + (res && res.error ? res.error : '不明'), 'error');
+    return;
+  }
+
+  _startAutoGeneratePolling(lessonId, lang, generator);
+}
+
+function _startAutoGeneratePolling(lessonId, lang, generator) {
+  const key = `${lessonId}_${lang}_${generator}`;
+  if (_autoGenerateTimers[key]) return;
+
+  _updateAutoGenerateUI(lessonId, lang, generator);
+
+  _autoGenerateTimers[key] = setInterval(async () => {
+    const done = await _updateAutoGenerateUI(lessonId, lang, generator);
+    if (done) {
+      clearInterval(_autoGenerateTimers[key]);
+      delete _autoGenerateTimers[key];
+    }
+  }, 3000);
+}
+
+async function _updateAutoGenerateUI(lessonId, lang, generator) {
+  const res = await api('GET', `/api/lessons/${lessonId}/generate-status?lang=${lang}&generator=${generator}`);
+  if (!res || !res.ok) return true;
+
+  const el = document.querySelector(`.auto-generate-status-${lessonId}`);
+  if (!el) return true;
+
+  const status = res.status || {};
+  const state = status.state;
+
+  if (state === 'idle') { el.innerHTML = ''; return true; }
+
+  if (state === 'running') {
+    el.innerHTML = `<div style="display:flex; align-items:center; gap:8px; padding:8px 12px; background:#f3e5f5; border:1px solid #ce93d8; border-radius:6px; font-size:0.82rem;">
+      <span class="lesson-spinner">AIがスクリプトを生成中</span>
+      <span style="color:#6a1b9a;">しばらくお待ちください...</span>
+    </div>`;
+    return false;
+  }
+
+  if (state === 'completed') {
+    el.innerHTML = `<div style="padding:8px 12px; background:#e8f5e9; border:1px solid #a5d6a7; border-radius:6px; font-size:0.82rem; color:#2e7d32; font-weight:600;">
+      ✅ 生成完了（${status.sections_count || 0}セクション）
+    </div>`;
+    showToast(`スクリプト生成完了: ${status.sections_count || 0}セクション`, 'success');
+    _openLessonIds.add(lessonId);
+    setTimeout(() => loadLessons(), 500);
+    setTimeout(() => { if (el) el.innerHTML = ''; }, 8000);
+    if (status.version_number) {
+      startTtsPregenPolling(lessonId, lang, generator, status.version_number);
+    }
+    return true;
+  }
+
+  if (state === 'error') {
+    el.innerHTML = `<div style="padding:8px 12px; background:#ffebee; border:1px solid #ef9a9a; border-radius:6px; font-size:0.82rem; color:#c62828;">
+      エラー: ${esc(status.error || '不明なエラー')}
+    </div>`;
+    const btn = el.closest('.auto-generate-area')?.querySelector('.auto-generate-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'AIでスクリプト生成'; }
+    return true;
+  }
+
+  return true;
 }
 
 // --- プロンプト管理UI ---

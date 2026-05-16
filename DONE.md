@@ -1,5 +1,17 @@
 # DONE
 
+## 授業動画スタジオ化 フェーズ2: アプリ内ワンクリック スクリプト生成 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+
+- [x] `src/lesson_generator/generator.py` 新規作成: `generate_lesson_sections(lesson_id, lang)` — 教材画像+キャラ設定+プロンプトをGeminiに投げてセクション生成
+- [x] `src/lesson_generator/__init__.py` に `generate_lesson_sections` を re-export
+- [x] `POST /api/lessons/{lesson_id}/generate` 追加（バックグラウンド実行 + 自動DBインポート + TTS事前生成）
+- [x] `GET /api/lessons/{lesson_id}/generate-status` 追加（進捗ポーリング用）
+- [x] `static/js/admin/teacher.js` UI更新: 「AIでスクリプト生成」ボタン + 進捗表示、手動JSONインポートは折りたたみのフォールバックとして残す
+- [x] テスト追加: `tests/test_lesson_generator.py`（5件）、`TestAutoGenerate`（3件）
+
+### 影響範囲・回帰確認
+- `pytest -m "not slow"`: **957 passed、4 failed（test_wsl_path: Mac環境依存、pre-existing）**
+
 ## 授業動画スタジオ化 フェーズ1c: UI・ドキュメント整理 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
 管理画面の死んだタブ・JS 削除と、プロジェクト全体のドキュメントを動画スタジオ向けに書き直し。

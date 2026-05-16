@@ -137,6 +137,135 @@ def _sanitize_filename(name: str) -> str:
     return name[:200] if name else "untitled"
 
 
+# --- スクリプト自動生成タスクレジストリ ---
+# Key: "{lesson_id}_{lang}_{generator}"
+_generate_tasks: dict[str, dict] = {}
+
+
+def _generate_task_key(lesson_id: int, lang: str, generator: str) -> str:
+    return f"{lesson_id}_{lang}_{generator}"
+
+
+def _start_generate_task(lesson_id: int, lang: str, generator: str) -> str:
+    """スクリプト自動生成タスクをバックグラウンドで起動する。
+
+    既存タスクが実行中なら先にキャンセルしてから新規起動。
+    Returns: タスクキー
+    """
+    from src.lesson_generator.generator import generate_lesson_sections
+
+    key = _generate_task_key(lesson_id, lang, generator)
+
+    existing = _generate_tasks.get(key)
+    if existing and not existing["task"].done():
+        existing["cancel_event"].set()
+
+    cancel_event = asyncio.Event()
+    status: dict = {
+        "state": "running",
+        "error": None,
+        "sections_count": 0,
+        "version_number": None,
+    }
+
+    async def run():
+        try:
+            result = await generate_lesson_sections(lesson_id, lang)
+            if cancel_event.is_set():
+                status["state"] = "cancelled"
+                return
+
+            sections = result["sections"]
+            plan_summary = result.get("plan_summary", "")
+
+            # import_sections と同じロジックで DB に保存
+            ver = db.create_lesson_version(
+                lesson_id, lang=lang, generator=generator, note="自動生成"
+            )
+            version_number = ver["version_number"]
+
+            for i, s in enumerate(sections):
+                dialogues = s.get("dialogues", "")
+                if isinstance(dialogues, (list, dict)):
+                    dialogues = _json.dumps(dialogues, ensure_ascii=False)
+                dialogue_directions = s.get("dialogue_directions", "")
+                if isinstance(dialogue_directions, (list, dict)):
+                    dialogue_directions = _json.dumps(dialogue_directions, ensure_ascii=False)
+                display_properties = s.get("display_properties", "")
+                if isinstance(display_properties, dict):
+                    display_properties = _json.dumps(display_properties, ensure_ascii=False)
+
+                db.add_lesson_section(
+                    lesson_id, order_index=i,
+                    section_type=s["section_type"],
+                    title=s.get("title", ""),
+                    content=s["content"],
+                    tts_text=s["tts_text"],
+                    display_text=s.get("display_text", s["content"]),
+                    emotion=s.get("emotion", "neutral"),
+                    question=s.get("question", ""),
+                    answer=s.get("answer", ""),
+                    wait_seconds=s.get("wait_seconds", 3),
+                    lang=lang,
+                    dialogues=dialogues,
+                    dialogue_directions=dialogue_directions,
+                    generator=generator,
+                    version_number=version_number,
+                    display_properties=display_properties,
+                )
+
+            if plan_summary:
+                db.upsert_lesson_plan(
+                    lesson_id, lang,
+                    knowledge=plan_summary,
+                    generator=generator,
+                    version_number=version_number,
+                )
+
+            status["state"] = "completed"
+            status["sections_count"] = len(sections)
+            status["version_number"] = version_number
+
+            _start_tts_pregeneration(lesson_id, lang, generator, version_number)
+            logger.info("[generate] 完了: lesson=%d, v=%d, sections=%d",
+                        lesson_id, version_number, len(sections))
+
+        except Exception as e:
+            logger.exception("[generate] タスクエラー: key=%s", key)
+            status["state"] = "error"
+            status["error"] = str(e)
+
+    task = asyncio.create_task(run())
+    _generate_tasks[key] = {"task": task, "cancel_event": cancel_event, "status": status}
+    logger.info("[generate] タスク開始: %s", key)
+    return key
+
+
+@router.post("/api/lessons/{lesson_id}/generate")
+async def generate_lesson(
+    lesson_id: int,
+    lang: str = "ja",
+    generator: str = "gemini",
+):
+    """授業スクリプトをAIで自動生成する（バックグラウンド実行）"""
+    lesson = db.get_lesson(lesson_id)
+    if not lesson:
+        return {"ok": False, "error": "コンテンツが見つかりません"}
+
+    key = _start_generate_task(lesson_id, lang, generator)
+    return {"ok": True, "task_key": key}
+
+
+@router.get("/api/lessons/{lesson_id}/generate-status")
+async def get_generate_status(lesson_id: int, lang: str = "ja", generator: str = "gemini"):
+    """スクリプト自動生成タスクの進捗を返す"""
+    key = _generate_task_key(lesson_id, lang, generator)
+    entry = _generate_tasks.get(key)
+    if not entry:
+        return {"ok": True, "status": {"state": "idle"}}
+    return {"ok": True, "status": {**entry["status"]}}
+
+
 # --- コンテンツ CRUD ---
 
 
