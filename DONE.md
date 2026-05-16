@@ -1,5 +1,14 @@
 # DONE
 
+## セクション単体の再生成ボタン追加
+
+Step 3（セクション確認・編集）の各セクションヘッダーに「↻ 再生成」ボタンを追加。
+クリックで改善指示を任意入力 → `/api/lessons/{id}/improve` をそのセクション単体で呼び出し → 新バージョン自動作成 → TTS事前生成も自動開始。
+
+- `renderSectionsInto(... lang, generator)` に `lang`, `generator` 引数を追加
+- `regenSection()` 関数を新規追加
+- `showImprovePanel` 経由のパネル操作不要で即座に再生成できるように改善
+
 ## キャラクターの色が淡い問題を修正
 
 VRM ファイル `よしだGALYEAコラボ.vrm` の MToon マテリアルに誤設定があり、色が淡く見えていた。

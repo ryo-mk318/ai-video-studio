@@ -457,7 +457,7 @@ async function buildLessonItem(lessonId) {
     }
   }
   const secContainer = document.createElement('div');
-  renderSectionsInto(secContainer, sections, lessonId, ttsCacheMap, {teacher: teacherChar, student: studentChar}, plans[lang], currentVersion);
+  renderSectionsInto(secContainer, sections, lessonId, ttsCacheMap, {teacher: teacherChar, student: studentChar}, plans[lang], currentVersion, lang, generator);
   step3Body.appendChild(secContainer);
 
   step3.innerHTML = '<div class="lesson-step-num">3</div>';
@@ -833,7 +833,7 @@ function _findStatusEl(lessonId) {
   return item ? item.querySelector('.lesson-upload-status') : null;
 }
 
-function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo, langPlan, versionNumber) {
+function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo, langPlan, versionNumber, lang, generator) {
   container.innerHTML = '';
   if (!sections || !sections.length) {
     container.innerHTML = '<div style="color:#8a7a9a; font-size:0.8rem; padding:8px;">スクリプトがありません。上の「原稿エディタ」か「JSONインポート」から追加してください。</div>';
@@ -864,6 +864,7 @@ function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo
         ${hasCacheFlag ? `<button onclick="playSectionAudio(this, ${s.order_index}, ${lessonId}, ${versionNumber || 1})" style="width:26px; height:26px; background:#1565c0; color:#fff; border:none; border-radius:50%; cursor:pointer; font-size:0.75rem; line-height:26px; text-align:center;" title="セクション再生">\u25B6</button>` : ''}
       </div>
       <div style="display:flex; gap:4px;">
+        ${lang && generator && versionNumber ? `<button onclick="regenSection(${lessonId}, ${s.order_index}, '${lang}', '${generator}', ${versionNumber}, this)" style="height:24px; padding:0 6px; background:#e65100; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.68rem;" title="\u3053\u306E\u30BB\u30AF\u30B7\u30E7\u30F3\u3092AI\u3067\u518D\u751F\u6210">\u21BB \u518D\u751F\u6210</button>` : ''}
         <button onclick="moveSectionUp(${lessonId}, ${s.id})" style="width:24px; height:24px; background:#f0ecf5; color:#6a5590; border:1px solid #d0c0e8; border-radius:3px; cursor:pointer; font-size:0.7rem;" ${i === 0 ? 'disabled' : ''}>\u25B2</button>
         <button onclick="moveSectionDown(${lessonId}, ${s.id})" style="width:24px; height:24px; background:#f0ecf5; color:#6a5590; border:1px solid #d0c0e8; border-radius:3px; cursor:pointer; font-size:0.7rem;" ${i === sections.length - 1 ? 'disabled' : ''}>\u25BC</button>
         <button onclick="deleteSection(${lessonId}, ${s.id})" style="width:24px; height:24px; background:#c62828; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.7rem;">\u00D7</button>
@@ -2249,6 +2250,53 @@ function _buildVerifyResultsHtml(result) {
   }
 
   return html;
+}
+
+// =============================================================
+// セクション単体 再生成
+// =============================================================
+
+async function regenSection(lessonId, orderIndex, lang, generator, versionNumber, btn) {
+  const instructions = await showModal(
+    `セクション ${orderIndex + 1} を AI で再生成します。改善の指示を入力してください（省略可）。`,
+    { title: 'セクション再生成', input: '例: もっと簡単な言葉で説明して', inputValue: '', okLabel: '再生成開始' }
+  );
+  if (instructions === null) return;
+
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="lesson-spinner" style="font-size:0.6rem;">生成中…</span>';
+
+  const res = await api('POST', `/api/lessons/${lessonId}/improve`, {
+    source_version: versionNumber,
+    lang,
+    generator,
+    target_sections: [orderIndex],
+    user_instructions: instructions || '',
+  });
+
+  btn.disabled = false;
+  btn.innerHTML = origHtml;
+
+  if (!res) {
+    showToast('再生成に失敗しました', 'error');
+    return;
+  }
+  if (res.no_issues) {
+    showToast('AI 判定: 改善不要（変更なし）', 'info');
+    return;
+  }
+  if (res.ok) {
+    showToast(`再生成完了 → v${res.version_number} 作成`, 'success');
+    _lessonVersionTab[`${lessonId}_${lang}`] = res.version_number;
+    _openLessonIds.add(lessonId);
+    await loadLessons();
+    if (res.tts_pregeneration_started && res.version_number) {
+      startTtsPregenPolling(lessonId, lang, generator, res.version_number);
+    }
+    return;
+  }
+  showToast(`再生成エラー: ${res.error || '不明'}`, 'error');
 }
 
 // =============================================================
