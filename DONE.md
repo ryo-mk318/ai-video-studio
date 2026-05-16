@@ -1,5 +1,14 @@
 # DONE
 
+## キャラクターの色が淡い問題を修正
+
+VRM ファイル `よしだGALYEAコラボ.vrm` の MToon マテリアルに誤設定があり、色が淡く見えていた。
+
+- **原因**: `_ShadeToony: 0`（トゥーン影が完全無効）→ PBR と同じ滑らかグラデーション。Blender エクスポーター側のデフォルト値がそのまま入っていた
+- **修正**: `_ShadeToony: 0 → 0.9`、`_ShadeShift: 0.0 → 0.1`、`_ShadeColor: [0.80, 0.80, 0.80] → [0.65, 0.60, 0.70]`
+- `VRM_USE_GLTFSHADER` の `blue`/`yellow` マテリアルはそのまま（PBR で色情報を保持）
+- バックアップ: `resources/vrm/よしだGALYEAコラボ.vrm.bak`（gitignore 対象）
+
 ## 授業動画スタジオ化 フェーズ2: アプリ内ワンクリック スクリプト生成 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
 - [x] `src/lesson_generator/generator.py` 新規作成: `generate_lesson_sections(lesson_id, lang)` — 教材画像+キャラ設定+プロンプトをGeminiに投げてセクション生成
