@@ -1,5 +1,21 @@
 # DONE
 
+## 授業動画スタジオ化 フェーズ1b: 配信substrate分離リファクタ → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+
+配信専用コンポーネント（C#通信・Twitch・Git監視・コメント読み上げ）をすべて切除し、授業動画生成スタジオとしての純粋な骨格を確立。
+
+- [x] `state.py` から `CommentReader`/`GitWatcher`/`TwitchAPI` 除去、`lesson_runner` インスタンスも削除
+- [x] `src/lesson_runner.py` の `class LessonRunner`（C#ライブ再生エンジン）を削除、モジュールレベルユーティリティ（キャッシュパス解決・TTSキャッシュ管理）のみ保持
+- [x] `src/speech_pipeline.py` の C#通信メソッド（`send_tts_to_native_app`/`_wait_tts_complete`/`speak_batch`/`send_se_to_native_app`）を削除、ブラウザ直接再生に一本化
+- [x] `scripts/routes/teacher.py` のライブ再生エンドポイント（pause/resume/stop/status/start）を削除
+- [x] 削除: `src/{twitch_chat,twitch_api,git_watcher,claude_watcher,comment_reader}.py`
+- [x] 削除: `scripts/services/capture_client.py`、`scripts/routes/{stream_control,capture}.py`
+- [x] 対応テスト削除 + conftest の twitchio/aiohttp スタブ整理
+- [x] `broadcast.html` の `setLessonMode` が `todoPanelEl.style.display` を直接操作するバグを修正
+
+### 影響範囲・回帰確認
+- `pytest -m "not slow"`: **949 passed、4 failed（test_wsl_path: Mac環境でWSL2コードが実行不可、pre-existing）**
+
 ## 授業動画スタジオ化 フェーズ1a: 配信コード安全削除 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
 配信専用プロジェクトを授業動画生成スタジオへ作り替えるリファクタの第一段。live import されないことを確認済みの配信コードのみを先行削除（分離リファクタが必要な entangled 部分は 1b へ）。

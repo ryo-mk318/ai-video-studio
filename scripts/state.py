@@ -1,11 +1,8 @@
-"""共有状態 - コントローラー・接続フラグ・ブロードキャスト"""
+"""共有状態 - 授業再生エンジン・WebSocket接続・ブロードキャスト"""
 
-import os
 import re
 
 from fastapi import WebSocket
-
-from src import db
 
 # テキストフィールドから言語タグを除去するキー
 _TEXT_KEYS_TO_STRIP = {"speech", "trigger_text", "translation", "text"}
@@ -28,16 +25,7 @@ def _strip_text_fields(event: dict) -> dict:
         if isinstance(val, str):
             cleaned[key] = _LANG_TAG_RE.sub('', val)
     return cleaned
-from src.ai_responder import get_character_id, seed_character
-from src.comment_reader import CommentReader
-from src.git_watcher import GitWatcher
-from src.twitch_api import TwitchAPI
 
-# コントローラー
-twitch_api = TwitchAPI()
-
-# エピソード
-current_episode = None
 
 # WebSocket クライアント
 broadcast_clients: set[WebSocket] = set()
@@ -80,43 +68,13 @@ async def broadcast_tts(event: dict):
 
 
 async def broadcast_bgm(event: dict):
-    """BGM音声ソースにイベントを送信する"""
-    import logging
-    _logger = logging.getLogger(__name__)
+    """BGM音声イベントを broadcast.html に送信する"""
     await _broadcast(broadcast_clients, event)
-    # C#アプリにもBGMコマンドを送信
-    try:
-        from scripts.services.capture_client import ws_request
-        event_type = event.get("type", "")
-        if event_type == "bgm_play":
-            result = await ws_request("bgm_play", url=event.get("url", ""), volume=event.get("volume", 1.0))
-            _logger.info("[BGM] C#アプリに送信: bgm_play url=%s volume=%.2f result=%s",
-                         event.get("url"), event.get("volume", 1.0), result)
-        elif event_type == "bgm_stop":
-            await ws_request("bgm_stop")
-            _logger.info("[BGM] C#アプリに送信: bgm_stop")
-        elif event_type == "bgm_volume":
-            result = await ws_request("bgm_volume",
-                                      source=event.get("source", ""),
-                                      volume=event.get("volume", 1.0))
-            _logger.info("[BGM] C#アプリに送信: bgm_volume source=%s volume=%.2f",
-                         event.get("source"), event.get("volume", 1.0))
-    except Exception as e:
-        _logger.warning("[BGM] C#アプリへの送信失敗: %s", e)
 
 
 async def broadcast_se(event: dict):
-    """SE（効果音）をC#アプリに送信する"""
-    import logging
-    _logger = logging.getLogger(__name__)
-    try:
-        from scripts.services.capture_client import ws_request
-        if event.get("type") == "se_play":
-            result = await ws_request("se_play", url=event.get("url", ""), volume=event.get("volume", 1.0))
-            _logger.info("[SE] C#アプリに送信: se_play url=%s volume=%.2f result=%s",
-                         event.get("url"), event.get("volume", 1.0), result)
-    except Exception as e:
-        _logger.warning("[SE] C#アプリへの送信失敗: %s", e)
+    """SE（効果音）イベントを broadcast.html に送信する"""
+    await _broadcast(broadcast_clients, event)
 
 
 async def broadcast_to_broadcast(event: dict):
@@ -135,32 +93,3 @@ async def _dispatch_event(event: dict):
         await broadcast_overlay(event)
 
 
-# Reader（_dispatch_event定義後に作成）
-reader = CommentReader(on_overlay=_dispatch_event)
-
-
-async def _on_git_commit(commit_hash, message):
-    """Gitコミット検知時のコールバック"""
-    await reader.speak_event("コミット", f"{commit_hash}: {message}")
-
-
-# Git監視
-git_watcher = GitWatcher(on_commit=_on_git_commit)
-
-
-
-
-async def ensure_reader():
-    """Readerが停止していれば起動する"""
-    global current_episode
-    if reader.is_running:
-        return
-    channel_name = os.environ.get("TWITCH_CHANNEL", "default")
-    channel = db.get_or_create_channel(channel_name)
-    seed_character(channel["id"])
-    character_id = get_character_id()
-    show = db.get_or_create_show(channel["id"], "デフォルト")
-    if not current_episode:
-        current_episode = db.start_episode(show["id"], character_id)
-    reader.set_episode(current_episode["id"])
-    await reader.start()

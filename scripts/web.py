@@ -26,7 +26,6 @@ from fastapi.staticfiles import StaticFiles
 
 logger = logging.getLogger(__name__)
 
-from scripts import state
 from scripts.routes.bgm import router as bgm_router
 from scripts.routes.se import router as se_router
 from scripts.routes.character import router as character_router
@@ -164,10 +163,6 @@ async def get_status():
         "version": APP_VERSION,
         "updated_at": APP_UPDATED_AT,
         "server_started_at": SERVER_STARTED_AT,
-        "reader": {
-            "running": state.reader.is_running,
-            "queue": state.reader.queue_size,
-        },
     }
 
 

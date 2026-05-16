@@ -443,9 +443,6 @@ let _lessonMode = false;
 function setLessonMode(active) {
   if (_lessonMode === active) return;
   _lessonMode = active;
-  if (_isRecordingMode && todoPanelEl) {
-    todoPanelEl.style.display = 'none';
-  }
   const customTexts = document.getElementById('custom-text-container');
   if (active) {
     if (customTexts) customTexts.style.display = 'none';

@@ -31,24 +31,8 @@ from src.lesson_generator import (
     _format_main_content_for_prompt,
 )
 from src.lesson_runner import clear_dialogue_tts_cache, clear_tts_cache, get_tts_cache_info
-from src.prompt_builder import get_stream_language, set_stream_language
 from src.tts_pregenerate import pregenerate_lesson_tts
 
-
-def _with_lang(lang: str):
-    """一時的に配信言語を切り替えるコンテキストマネージャ的ヘルパー。
-    戻り値は元の言語設定を復元する関数。"""
-    prev = get_stream_language()
-    if lang == "en":
-        set_stream_language("en", "none", "low")
-    elif lang == "ja":
-        set_stream_language("ja", "en", "low")
-    else:
-        set_stream_language(prev["primary"], prev["sub"], prev["mix"])
-
-    def restore():
-        set_stream_language(prev["primary"], prev["sub"], prev["mix"])
-    return restore
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -270,45 +254,6 @@ async def delete_category(category_id: int):
     """カテゴリ削除（関連授業のcategoryは空文字にリセット）"""
     db.delete_category(category_id)
     return {"ok": True}
-
-
-# --- 授業制御（{lesson_id}パスより前に定義する必要あり） ---
-
-def _get_lesson_runner():
-    """CommentReaderからLessonRunnerを取得する"""
-    from scripts import state
-    return state.reader.lesson_runner
-
-
-@router.post("/api/lessons/pause")
-async def pause_lesson():
-    """授業を一時停止する"""
-    runner = _get_lesson_runner()
-    await runner.pause()
-    return {"ok": True, "status": runner.get_status()}
-
-
-@router.post("/api/lessons/resume")
-async def resume_lesson():
-    """授業を再開する"""
-    runner = _get_lesson_runner()
-    await runner.resume()
-    return {"ok": True, "status": runner.get_status()}
-
-
-@router.post("/api/lessons/stop")
-async def stop_lesson():
-    """授業を停止する"""
-    runner = _get_lesson_runner()
-    await runner.stop()
-    return {"ok": True, "status": runner.get_status()}
-
-
-@router.get("/api/lessons/status")
-async def lesson_status():
-    """授業ステータスを取得する"""
-    runner = _get_lesson_runner()
-    return {"ok": True, "status": runner.get_status()}
 
 
 # --- 学習ループ（{lesson_id}パスより前に定義する必要あり） ---
@@ -1121,29 +1066,6 @@ async def delete_section(lesson_id: int, section_id: int):
 
     db.delete_lesson_section(section_id)
     return {"ok": True}
-
-
-@router.post("/api/lessons/{lesson_id}/start")
-async def start_lesson(lesson_id: int, lang: str = "ja", generator: str = "claude",
-                       version: int | None = None):
-    """授業を開始する
-
-    version パラメータでバージョンを指定。省略時は最新バージョンを使用。
-    """
-    # バージョン解決: 省略時は最新
-    if version is None:
-        versions = db.get_lesson_versions(lesson_id, lang=lang, generator=generator)
-        version = versions[-1]["version_number"] if versions else 1
-
-    runner = _get_lesson_runner()
-    # 授業再生中は配信言語も一時的に合わせる
-    _with_lang(lang)
-    try:
-        await runner.start(lesson_id, lang=lang, generator=generator,
-                           version_number=version)
-    except ValueError as e:
-        return {"ok": False, "error": str(e)}
-    return {"ok": True, "status": runner.get_status()}
 
 
 # --- TTSキャッシュ ---

@@ -142,12 +142,6 @@ class SpeechPipeline:
                           tts_text=None, post_to_chat=None, se=None, wav_path=None,
                           avatar_id="teacher"):
         """speak()の実体（ロック取得済み前提）"""
-        # === SE再生（TTS前） ===
-        if se:
-            await self.send_se_to_native_app(se)
-            se_duration = se.get("duration", 1.0)
-            await asyncio.sleep(se_duration + 0.3)
-
         pregenerated = wav_path is not None
         if not pregenerated:
             wav_path = Path(tempfile.mkdtemp()) / "speech.wav"
@@ -186,13 +180,10 @@ class SpeechPipeline:
                             (time.monotonic() - t_prep) * 1000,
                             (time.monotonic() - t_start) * 1000)
 
-                # === 音声先行送信 → 字幕・口パク発火 ===
-                # C#アプリにTTS送信し、デコード+FFmpegキュー投入完了を待つ
+                # === 音声送信 → 字幕・口パク発火 ===
                 t_fire = time.monotonic()
-                await self.send_tts_to_native_app(wav_path)
-                logger.info("[tts] C#音声投入完了: %.0fms", (time.monotonic() - t_fire) * 1000)
+                await self._play_audio_in_browser(wav_path)
 
-                # 音声がFFmpegに投入されたので、字幕・口パクを発火
                 if subtitle:
                     await self.notify_overlay(
                         subtitle["author"], subtitle["trigger_text"], subtitle["result"],
@@ -207,8 +198,7 @@ class SpeechPipeline:
                         "avatar_id": avatar_id,
                     })
 
-                logger.info("[tts] 字幕・口パク発火完了: %.0fms（音声投入から）",
-                            (time.monotonic() - t_fire) * 1000)
+                logger.info("[tts] 字幕・口パク発火完了: %.0fms", (time.monotonic() - t_fire) * 1000)
 
                 # チャット投稿（音声再生の2秒後）
                 if chat_result and post_to_chat:
@@ -217,11 +207,7 @@ class SpeechPipeline:
                         await fn(result)
                     asyncio.create_task(_delayed_chat(chat_result, post_to_chat))
 
-                # 音声の長さ分だけ待機（余白は最小限にして自然なテンポを保つ）
                 await asyncio.sleep(duration + 0.1)
-
-                # C# 側の再生完了を確認（まだ再生中なら追加で待つ）
-                await self._wait_tts_complete(max_extra=duration * 0.5)
 
                 # リップシンク停止
                 if lipsync_frames:
@@ -243,76 +229,8 @@ class SpeechPipeline:
             except OSError:
                 pass
 
-    async def _wait_tts_complete(self, max_extra: float = 5.0):
-        """C# 側の TTS 再生が完了するまでポーリングで待機する
-
-        Args:
-            max_extra: 追加で待つ最大秒数（無限待ち防止）
-        """
-        try:
-            from scripts.services.capture_client import ws_request
-            elapsed = 0.0
-            interval = 0.2
-            while elapsed < max_extra:
-                result = await ws_request("tts_status", timeout=2.0)
-                if not (result and result.get("active")):
-                    break
-                await asyncio.sleep(interval)
-                elapsed += interval
-            if elapsed > 0.1:
-                logger.info("[tts] TTS完了待ち: %.1f秒追加", elapsed)
-        except Exception:
-            pass  # C# 未接続時は静かにスキップ
-
-    async def send_tts_to_native_app(self, wav_path):
-        """TTS WAVをC#アプリに送信する。C#側で配信中→FFmpegパイプ、非配信→ローカル再生。"""
-        t0 = time.monotonic()
-        from scripts.routes.stream_control import _get_volume
-        master = _get_volume("master")
-        tts_vol = _get_volume("tts")
-        volume = min(1.0, tts_vol * tts_vol) * (master * master)
-        try:
-            from scripts.services.capture_client import ws_request
-
-            wav_data = wav_path.read_bytes()
-            t1 = time.monotonic()
-            wav_b64 = base64.b64encode(wav_data).decode("ascii")
-            t2 = time.monotonic()
-
-            result = await ws_request("tts_audio", timeout=10.0, data=wav_b64, volume=volume)
-            t3 = time.monotonic()
-            logger.info(
-                "[tts] C#アプリにTTS直接送信完了: %d bytes, vol=%.2f, "
-                "status=%.0fms b64=%.0fms send=%.0fms total=%.0fms, response=%s",
-                len(wav_data), volume,
-                (t1 - t0) * 1000, (t2 - t1) * 1000,
-                (t3 - t2) * 1000, (t3 - t0) * 1000, result,
-            )
-        except Exception as e:
-            elapsed = (time.monotonic() - t0) * 1000
-            # クールダウン中の場合、リセットして1回リトライ
-            if "クールダウン中" in str(e):
-                logger.info("[tts] C#アプリ接続クールダウンをリセットしてリトライ")
-                try:
-                    from scripts.services import capture_client
-                    capture_client._ws_connect_cooldown_until = 0
-                    result = await ws_request("tts_audio", timeout=10.0, data=wav_b64, volume=volume)
-                    t3 = time.monotonic()
-                    logger.info(
-                        "[tts] C#アプリにTTS直接送信完了(リトライ): %d bytes, vol=%.2f, total=%.0fms",
-                        len(wav_data), volume, (t3 - t0) * 1000,
-                    )
-                    return
-                except Exception as e2:
-                    elapsed = (time.monotonic() - t0) * 1000
-                    logger.warning("[tts] C#アプリへのTTS送信失敗(リトライ後) (%.0fms): %s", elapsed, e2)
-                    await self._fallback_play_audio_in_browser(wav_path, volume)
-                    return
-            logger.warning("[tts] C#アプリへのTTS送信失敗 (%.0fms): %s", elapsed, e)
-            await self._fallback_play_audio_in_browser(wav_path, volume)
-
-    async def _fallback_play_audio_in_browser(self, wav_path, volume):
-        """C#アプリ未接続時のブラウザ音声再生フォールバック。"""
+    async def _play_audio_in_browser(self, wav_path, volume=1.0):
+        """ブラウザ（broadcast.html）経由でWAV音声を再生する。"""
         if not self._on_overlay:
             return
         try:
@@ -323,227 +241,9 @@ class SpeechPipeline:
                 "data": wav_b64,
                 "volume": volume,
             })
-            logger.info("[tts] ブラウザフォールバック再生を送信")
+            logger.info("[tts] ブラウザ再生を送信")
         except Exception as e:
-            logger.warning("[tts] ブラウザフォールバック再生失敗: %s", e)
-
-    async def speak_batch(self, entries: list[dict]) -> None:
-        """複数エントリを一括送信してC#側キューで順次再生する（チェーン再生）。
-
-        Claude Code実況のような連続発話で、エントリ間の「間」を詰めるためのパス。
-        C#の `tts_entry_started` Push を受けて各エントリの字幕・口パク・感情を発火する。
-
-        Args:
-            entries: [{
-                "wav_path": Path,           # 事前生成済みWAV（必須）
-                "subtitle": dict | None,    # {author, trigger_text, result}
-                "emotion": str | None,      # 感情タグ（apply_emotionで使う）
-                "avatar_id": str,           # "teacher" or "student"
-                "character_config": dict,   # emotion_blendshapes参照用
-            }, ...]
-
-        Side effects:
-            - C#へTTSバッチ送信 → ローカルキューで順次再生
-            - 再生開始 Push を受けて `notify_overlay` / `lipsync` / `apply_emotion` を発火
-            - 全エントリ完了 Push を待ってから戻る
-            - エントリのテンポラリWAVを削除（キャッシュ済みは保持）
-        """
-        import uuid
-        from scripts.routes.stream_control import _get_volume
-        from scripts.services import capture_client
-
-        if not entries:
-            return
-
-        async with self._speak_lock:
-            await self._speak_batch_impl(entries, uuid, _get_volume, capture_client)
-
-    async def _speak_batch_impl(self, entries, uuid, _get_volume, capture_client):
-        """speak_batch の実体（ロック取得済み前提）"""
-        # 各エントリの素材を事前解析（base64 WAV・duration・lipsync）
-        t_prep = time.monotonic()
-        prepared: list[dict] = []
-
-        async def _prepare(entry: dict) -> dict:
-            wav_path: Path = entry["wav_path"]
-            wav_bytes = await asyncio.to_thread(wav_path.read_bytes)
-            wav_b64 = base64.b64encode(wav_bytes).decode("ascii")
-            try:
-                frames = await asyncio.to_thread(analyze_amplitude, wav_path)
-            except Exception as e:
-                logger.warning("[batch] リップシンク解析失敗: %s", e)
-                frames = None
-            try:
-                with wave.open(str(wav_path), "rb") as wf:
-                    duration = wf.getnframes() / wf.getframerate()
-            except Exception as e:
-                logger.warning("[batch] duration取得失敗: %s", e)
-                duration = 3.0
-            return {
-                "id": uuid.uuid4().hex[:12],
-                "wav_path": wav_path,
-                "wav_b64": wav_b64,
-                "frames": frames,
-                "duration": duration,
-                "subtitle": entry.get("subtitle"),
-                "emotion": entry.get("emotion"),
-                "avatar_id": entry.get("avatar_id", "teacher"),
-                "character_config": entry.get("character_config"),
-            }
-
-        prepared = await asyncio.gather(*[_prepare(e) for e in entries])
-        logger.info("[batch] 素材準備完了: %d件 %.0fms",
-                    len(prepared), (time.monotonic() - t_prep) * 1000)
-
-        # バッチ用イベントを初期化
-        ids = [p["id"] for p in prepared]
-        batch_event = capture_client.reset_tts_batch_events(ids)
-
-        # 音量計算（ブラウザ互換: min(1, tts²) × master²）
-        master = _get_volume("master")
-        tts_vol = _get_volume("tts")
-        volume = min(1.0, tts_vol * tts_vol) * (master * master)
-
-        # 送信アイテムを組み立て
-        send_items = [
-            {"id": p["id"], "data": p["wav_b64"], "volume": volume}
-            for p in prepared
-        ]
-
-        # C#へ一括送信
-        try:
-            t_send = time.monotonic()
-            result = await capture_client.send_tts_batch(send_items)
-            logger.info("[batch] C#へバッチ送信完了: queued=%s (%.0fms)",
-                        result.get("queued") if isinstance(result, dict) else "?",
-                        (time.monotonic() - t_send) * 1000)
-        except Exception as e:
-            logger.warning("[batch] C#バッチ送信失敗: %s", e)
-            # 送信失敗時はテンポラリを削除して終了
-            for p in prepared:
-                self._cleanup_wav(p["wav_path"])
-            return
-
-        # 各エントリの開始Pushを待って字幕・口パク・感情を発火
-        total_duration = sum(p["duration"] for p in prepared)
-        try:
-            for i, p in enumerate(prepared):
-                entry_event = capture_client.get_tts_entry_event(p["id"])
-                # 開始Push待ち（タイムアウト: 累積duration + 5秒）
-                try:
-                    await asyncio.wait_for(
-                        entry_event.wait(),
-                        timeout=total_duration + 5.0,
-                    )
-                except asyncio.TimeoutError:
-                    logger.warning("[batch] entry#%d started Push未着（タイムアウト）", i)
-                    break
-
-                if capture_client.is_tts_batch_cancelled():
-                    logger.info("[batch] バッチがキャンセルされた → 残り発火スキップ")
-                    break
-
-                # 感情切替
-                if p["emotion"]:
-                    try:
-                        self.apply_emotion(
-                            p["emotion"],
-                            avatar_id=p["avatar_id"],
-                            character_config=p["character_config"],
-                        )
-                    except Exception as e:
-                        logger.warning("[batch] apply_emotion失敗: %s", e)
-
-                # 字幕
-                if p["subtitle"] and self._on_overlay:
-                    try:
-                        await self.notify_overlay(
-                            p["subtitle"]["author"],
-                            p["subtitle"]["trigger_text"],
-                            p["subtitle"]["result"],
-                            avatar_id=p["avatar_id"],
-                            duration=p["duration"],
-                        )
-                    except Exception as e:
-                        logger.warning("[batch] notify_overlay失敗: %s", e)
-
-                # 口パク
-                if p["frames"] and self._on_overlay:
-                    try:
-                        await self._on_overlay({
-                            "type": "lipsync",
-                            "frames": p["frames"],
-                            "autostart": True,
-                            "avatar_id": p["avatar_id"],
-                        })
-                    except Exception as e:
-                        logger.warning("[batch] lipsync送信失敗: %s", e)
-
-                logger.info("[batch] entry#%d 字幕・口パク発火: id=%s emotion=%s",
-                            i, p["id"], p["emotion"])
-
-            # 全エントリ完了を待つ
-            try:
-                await asyncio.wait_for(
-                    batch_event.wait(),
-                    timeout=total_duration + 10.0,
-                )
-                if capture_client.is_tts_batch_cancelled():
-                    logger.info("[batch] バッチ完了（キャンセル）")
-                else:
-                    logger.info("[batch] バッチ完了（正常）")
-            except asyncio.TimeoutError:
-                logger.warning("[batch] バッチ完了Push未着（タイムアウト %.1fs）",
-                               total_duration + 10.0)
-
-            # 口パク停止
-            for p in prepared:
-                if p["frames"] and self._on_overlay:
-                    try:
-                        await self._on_overlay({
-                            "type": "lipsync_stop",
-                            "avatar_id": p["avatar_id"],
-                        })
-                    except Exception:
-                        pass
-        finally:
-            # テンポラリWAVを削除
-            for p in prepared:
-                self._cleanup_wav(p["wav_path"])
-
-    def _cleanup_wav(self, wav_path: Path):
-        """テンポラリWAVを削除する（キャッシュ済みパスはスキップ）"""
-        try:
-            if "resources/audio/" in str(wav_path):
-                return
-            wav_path.unlink(missing_ok=True)
-            try:
-                wav_path.parent.rmdir()
-            except OSError:
-                pass
-        except Exception:
-            pass
-
-    async def send_se_to_native_app(self, se):
-        """SE音声をC#アプリに送信する"""
-        t0 = time.monotonic()
-        try:
-            from scripts.routes.stream_control import _get_volume
-            from scripts.services.capture_client import ws_request
-
-            master = _get_volume("master")
-            se_vol = _get_volume("se")
-            track_vol = se.get("volume", 1.0)
-            volume = min(1.0, se_vol * se_vol) * (master * master) * track_vol
-
-            await ws_request("se_play", timeout=5.0, url=se["url"], volume=volume)
-            logger.info(
-                "[se] C#アプリにSE送信完了: url=%s vol=%.2f (%.0fms)",
-                se["url"], volume, (time.monotonic() - t0) * 1000,
-            )
-        except Exception as e:
-            elapsed = (time.monotonic() - t0) * 1000
-            logger.warning("[se] C#アプリへのSE送信失敗 (%.0fms): %s", elapsed, e)
+            logger.warning("[tts] ブラウザ再生失敗: %s", e)
 
     # 感情→ジェスチャーのデフォルトマッピング
     EMOTION_GESTURES = {

@@ -487,9 +487,6 @@ async def start_todo(request: Request):
     await state.broadcast_overlay({"type": "current_task", "task": task_text})
     await broadcast_todo()
 
-    if state.reader:
-        asyncio.create_task(state.reader.speak_event("作業開始", task_text))
-
     return {"ok": True}
 
 

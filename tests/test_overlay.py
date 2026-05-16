@@ -206,9 +206,6 @@ class TestTodoFilesAPI:
 
     def test_start_todo_db_file(self, api_client, monkeypatch):
         """DBファイルでstart_todoがDB管理で動作する"""
-        import scripts.state as st
-        mock_reader = type("R", (), {"speak_event": AsyncMock()})()
-        monkeypatch.setattr(st, "reader", mock_reader)
         api_client.post("/api/todo/upload", json={
             "content": "- [ ] タスクA\n- [ ] タスクB\n",
             "name": "test.md",
@@ -223,9 +220,6 @@ class TestTodoFilesAPI:
 
     def test_stop_todo_db_file(self, api_client, monkeypatch):
         """DBファイルでstop_todoがDB管理で動作する"""
-        import scripts.state as st
-        mock_reader = type("R", (), {"speak_event": AsyncMock()})()
-        monkeypatch.setattr(st, "reader", mock_reader)
         api_client.post("/api/todo/upload", json={
             "content": "- [ ] タスクA\n",
             "name": "test.md",

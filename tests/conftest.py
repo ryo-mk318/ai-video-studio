@@ -1,25 +1,8 @@
-"""テスト共通設定 - 未インストール外部モジュールのスタブ + 共通フィクスチャ"""
+"""テスト共通設定 - 共通フィクスチャ"""
 
-import sys
 from unittest.mock import MagicMock
 
 import pytest
-
-# twitchio等の外部モジュールがインストールされていない環境でも
-# scripts.state → src.comment_reader → src.twitch_chat のインポートチェーンが通るようにする
-# 実体がインストール済みならそちらを優先（test_twitch_chat.py のように
-# 本物の Client クラスへの継承関係を前提にするテストが走れるようにするため）
-_STUB_MODULES = [
-    "twitchio",
-    "aiohttp",
-]
-
-for mod_name in _STUB_MODULES:
-    if mod_name not in sys.modules:
-        try:
-            __import__(mod_name)
-        except ImportError:
-            sys.modules[mod_name] = MagicMock()
 
 
 @pytest.fixture
@@ -98,30 +81,6 @@ def api_client(test_db, mock_env, mock_gemini, monkeypatch, tmp_path):
     monkeypatch.setattr(st, "broadcast_bgm", AsyncMock())
     monkeypatch.setattr(st, "broadcast_se", AsyncMock())
     monkeypatch.setattr(st, "broadcast_to_broadcast", AsyncMock())
-
-    # reader/git_watcherはモック
-    from src.lesson_runner import LessonRunner
-    from src.speech_pipeline import SpeechPipeline
-    mock_speech = MagicMock(spec=SpeechPipeline)
-    mock_speech.speak = AsyncMock()
-    mock_speech.notify_overlay_end = AsyncMock()
-    mock_speech.apply_emotion = MagicMock()
-    mock_speech.generate_tts = AsyncMock(return_value=None)
-    mock_speech.split_sentences = SpeechPipeline.split_sentences
-    mock_lesson_runner = LessonRunner(speech=mock_speech, on_overlay=AsyncMock())
-
-    mock_reader = MagicMock()
-    mock_reader.is_running = False
-    mock_reader.queue_size = 0
-    mock_reader.lesson_runner = mock_lesson_runner
-    monkeypatch.setattr(st, "reader", mock_reader)
-
-    mock_gw = MagicMock()
-    mock_gw.start = AsyncMock()
-    mock_gw.stop = AsyncMock()
-    monkeypatch.setattr(st, "git_watcher", mock_gw)
-
-    monkeypatch.setattr(st, "current_episode", None)
 
     from scripts.web import app
     from fastapi.testclient import TestClient
