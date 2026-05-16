@@ -456,6 +456,12 @@
   }
   .learning-card-head {
     display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;
+    cursor: pointer;
+  }
+  .learning-card-head:hover { opacity: 0.9; }
+  .learning-card--focused {
+    border-color: #7b1fa2;
+    box-shadow: 0 0 0 1px rgba(123, 31, 162, 0.12);
   }
   .learning-card-name { font-weight: 600; font-size: 0.85rem; color: #2a1f40; }
   .learning-card-meta { font-size: 0.7rem; color: #8a7a9a; }

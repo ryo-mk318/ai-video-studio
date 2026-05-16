@@ -31,3 +31,6 @@ test-animation/debug.log
 
 # debug screenshots
 debug-ss/
+
+# 動画書き出し生成物
+exports/

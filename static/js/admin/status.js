@@ -40,14 +40,6 @@ async function loadVolumes() {
 }
 
 async function refreshStatus() {
-  try {
-    const data = await (await fetch('/api/broadcast/status')).json();
-
-    const streaming = data.streaming;
-    document.getElementById('sb-stream').className = 'status-dot ' + (streaming ? 'live' : 'off');
-    document.getElementById('sb-stream-text').textContent = streaming ? '配信中' : '停止中';
-    document.getElementById('status-bar').classList.toggle('streaming', streaming);
-  } catch (e) {}
   // バージョン表示（初回のみ）
   const verEl = document.getElementById('app-version');
   if (verEl && !verEl.textContent) {

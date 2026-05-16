@@ -7,6 +7,7 @@ LessonRunnerと同じキャッシュパス構造を使い、再生時にキャ�
 import asyncio
 import json
 import logging
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -18,6 +19,11 @@ from src.lesson_generator.utils import get_lesson_characters
 from src import db
 
 logger = logging.getLogger(__name__)
+
+_DIALOGUE_LABEL_RE = re.compile(
+    r"^\s*(?:\*\*)?\s*(先生|生徒|teacher|student)\s*[:：]\s*(?:\*\*)?\s*(.+?)\s*$",
+    re.IGNORECASE,
+)
 
 
 async def _generate_one(text: str, cache: Path, voice=None, style=None) -> bool:
@@ -41,12 +47,60 @@ async def _generate_one(text: str, cache: Path, voice=None, style=None) -> bool:
         except OSError:
             pass
 
+def _fallback_parse_dialogues_from_text(section: dict) -> list[dict] | None:
+    """dialogues が空のとき、tts_text/content の話者ラベルから対話を復元する。"""
+    raw_text = section.get("tts_text") or section.get("content") or ""
+    if not raw_text:
+        return None
+
+    dialogues = []
+    current_speaker = None
+    current_lines: list[str] = []
+
+    def flush():
+        nonlocal current_speaker, current_lines
+        if not current_speaker or not current_lines:
+            current_speaker = None
+            current_lines = []
+            return
+        text = "\n".join(line.strip() for line in current_lines if line.strip()).strip()
+        if text:
+            character = "student" if current_speaker == "student" else "teacher"
+            dialogues.append({
+                "speaker": character,
+                "character": character,
+                "content": text,
+                "text": text,
+                "tts_text": text,
+            })
+        current_speaker = None
+        current_lines = []
+
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("##"):
+            continue
+        m = _DIALOGUE_LABEL_RE.match(line)
+        if m:
+            flush()
+            speaker_label = m.group(1).lower()
+            current_speaker = "student" if speaker_label in {"生徒", "student"} else "teacher"
+            current_lines = [m.group(2).strip()]
+            continue
+        if current_speaker:
+            current_lines.append(line)
+
+    flush()
+    return dialogues or None
+
 
 def _parse_dialogues(section: dict) -> list[dict] | None:
     """セクションからdialogueリストをパースする（lesson_runner._play_sectionと同じロジック）"""
     dialogues_raw = section.get("dialogues", "")
     if not dialogues_raw:
-        return None
+        return _fallback_parse_dialogues_from_text(section)
     try:
         parsed = json.loads(dialogues_raw) if isinstance(dialogues_raw, str) else dialogues_raw
         if isinstance(parsed, dict) and "dialogues" in parsed:
@@ -54,10 +108,10 @@ def _parse_dialogues(section: dict) -> list[dict] | None:
         else:
             dialogues = parsed
         if not isinstance(dialogues, list) or len(dialogues) == 0:
-            return None
+            return _fallback_parse_dialogues_from_text(section)
         return dialogues
     except (json.JSONDecodeError, TypeError):
-        return None
+        return _fallback_parse_dialogues_from_text(section)
 
 
 async def pregenerate_section_tts(

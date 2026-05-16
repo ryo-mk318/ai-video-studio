@@ -4,6 +4,174 @@ let _layoutTimer = null;
 
 let _pendingLayoutChanges = {};
 
+const LAYOUT_PRESETS = {
+  'lesson-map': {
+    avatar1: {
+      visible: 1,
+      positionX: 69,
+      positionY: 38,
+      width: 28,
+      height: 58,
+      zIndex: 8,
+      bgOpacity: 0,
+      borderSize: 0,
+      borderOpacity: 0,
+      padding: 0,
+      scale: 1.0,
+      bodyAngle: -6,
+      headTilt: 0,
+    },
+    avatar2: {
+      visible: 1,
+      positionX: 3,
+      positionY: 38,
+      width: 28,
+      height: 58,
+      zIndex: 8,
+      bgOpacity: 0,
+      borderSize: 0,
+      borderOpacity: 0,
+      padding: 0,
+      scale: 1.0,
+      bodyAngle: 8,
+      headTilt: 0,
+    },
+    subtitle: {
+      visible: 1,
+      positionX: 50,
+      positionY: 80,
+      width: 62,
+      height: 15,
+      zIndex: 22,
+      bgColor: '#f2d7db',
+      bgOpacity: 0.94,
+      borderRadius: 20,
+      borderSize: 2,
+      borderColor: '#1f1b26',
+      borderOpacity: 0.92,
+      backdropBlur: 0,
+      fontSize: 1.5,
+      textColor: '#16131d',
+      textAlign: 'left',
+      verticalAlign: 'center',
+      textStrokeSize: 2,
+      textStrokeColor: '#ffffff',
+      textStrokeOpacity: 0.75,
+      padding: 22,
+      maxWidth: 62,
+      bottom: 5.5,
+      fadeDuration: 3,
+    },
+    subtitle2: {
+      visible: 1,
+      positionX: 50,
+      positionY: 69,
+      width: 46,
+      height: 11,
+      zIndex: 21,
+      bgColor: '#efe7ff',
+      bgOpacity: 0.9,
+      borderRadius: 18,
+      borderSize: 2,
+      borderColor: '#4c4264',
+      borderOpacity: 0.85,
+      backdropBlur: 0,
+      fontSize: 1.18,
+      textColor: '#2f2740',
+      textAlign: 'left',
+      verticalAlign: 'center',
+      textStrokeSize: 1.5,
+      textStrokeColor: '#ffffff',
+      textStrokeOpacity: 0.7,
+      padding: 18,
+      maxWidth: 46,
+      bottom: 17.5,
+      fadeDuration: 3,
+    },
+    todo: {
+      visible: 0,
+    },
+    lesson_title: {
+      visible: 1,
+      positionX: 25,
+      positionY: 2.5,
+      width: 53,
+      height: 8.5,
+      zIndex: 18,
+      bgColor: '#6b6972',
+      bgOpacity: 0.96,
+      borderRadius: 18,
+      borderSize: 2,
+      borderColor: '#1f1b26',
+      borderOpacity: 0.95,
+      backdropBlur: 0,
+      fontSize: 1.45,
+      textColor: '#ffffff',
+      textAlign: 'center',
+      verticalAlign: 'center',
+      textStrokeSize: 2,
+      textStrokeColor: '#4f4b66',
+      textStrokeOpacity: 0.9,
+      padding: 16,
+    },
+    lesson_text: {
+      visible: 1,
+      positionX: 29.5,
+      positionY: 14.5,
+      width: 41,
+      height: 34,
+      zIndex: 16,
+      bgColor: '#6f6d75',
+      bgOpacity: 0.94,
+      borderRadius: 18,
+      borderSize: 2,
+      borderColor: '#1f1b26',
+      borderOpacity: 0.95,
+      backdropBlur: 0,
+      fontSize: 1.22,
+      textColor: '#ffffff',
+      textAlign: 'left',
+      verticalAlign: 'top',
+      textStrokeSize: 1.2,
+      textStrokeColor: '#6f6d75',
+      textStrokeOpacity: 0.6,
+      padding: 20,
+      maxHeight: 40,
+      lineHeight: 1.7,
+    },
+    lesson_progress: {
+      visible: 1,
+      positionX: 84.5,
+      positionY: 15.5,
+      width: 12.5,
+      height: 31,
+      zIndex: 16,
+      bgColor: '#5f5d66',
+      bgOpacity: 0.95,
+      borderRadius: 18,
+      borderSize: 2,
+      borderColor: '#1f1b26',
+      borderOpacity: 0.95,
+      backdropBlur: 0,
+      fontSize: 0.92,
+      textColor: '#ffffff',
+      textAlign: 'left',
+      verticalAlign: 'top',
+      padding: 16,
+      titleFontSize: 0.9,
+      titleColor: '#ffffff',
+      titleStrokeSize: 1.5,
+      titleStrokeColor: '#222',
+      titleStrokeOpacity: 0.55,
+      countFontSize: 0.74,
+      countColor: '#d3c8ff',
+      countStrokeSize: 0,
+      itemFontSize: 0.8,
+      maxHeight: 34,
+    },
+  },
+};
+
 function _updateLayout(key, val) {
   const dotIdx = key.indexOf('.');
   const section = key.substring(0, dotIdx);
@@ -209,6 +377,30 @@ async function loadLayout() {
     layoutSettings = data;
     _applyLayoutToUI(data);
   } catch (e) {}
+}
+
+async function applyLayoutPreset(presetName) {
+  const preset = LAYOUT_PRESETS[presetName];
+  if (!preset) return;
+  const statusEl = document.getElementById('layout-status');
+  if (statusEl) statusEl.textContent = 'プリセットを適用中...';
+  try {
+    for (const [section, props] of Object.entries(preset)) {
+      if (!layoutSettings[section]) layoutSettings[section] = {};
+      Object.assign(layoutSettings[section], props);
+    }
+    await api('POST', '/api/overlay/settings', preset);
+    _applyLayoutToUI(layoutSettings);
+    if (statusEl) {
+      statusEl.textContent = '授業スライド風プリセットを適用しました';
+      statusEl.style.color = '#2e7d32';
+    }
+  } catch (e) {
+    if (statusEl) {
+      statusEl.textContent = 'プリセット適用エラー: ' + e.message;
+      statusEl.style.color = '#c62828';
+    }
+  }
 }
 
 // スキーマからフィールドのデフォルト値を取得する

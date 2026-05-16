@@ -520,6 +520,13 @@ async function editSave() {
 
 // === 編集モード初期化 ===
 function initEditMode() {
+  if (_isRecordingMode) {
+    document.querySelectorAll('[data-editable]').forEach(el => {
+      el.classList.remove('editing', 'selected', 'edit-inactive', 'dragging');
+    });
+    return;
+  }
+
   document.querySelectorAll('[data-editable]').forEach(setupEditable);
 
   // 字幕パネルにプレースホルダーテキストを設定（編集時に見えるように）

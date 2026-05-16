@@ -84,7 +84,8 @@ function showSubtitle(data) {
   el.classList.add('visible');
 
   // チャンク分割表示
-  const speechText = stripLangTags(data.speech);
+  const speechSource = data.speech ?? data.text ?? data.trigger_text ?? '';
+  const speechText = stripLangTags(speechSource);
   const speechEl = el.querySelector('.speech');
   const chunks = splitSubtitleChunks(speechText, SUBTITLE_CHUNK_MAX_LEN);
 
@@ -442,7 +443,9 @@ let _lessonMode = false;
 function setLessonMode(active) {
   if (_lessonMode === active) return;
   _lessonMode = active;
-  // TODO パネルの表示/非表示はユーザの永続設定（DB visible）に委ねるため、ここでは触らない
+  if (_isRecordingMode && todoPanelEl) {
+    todoPanelEl.style.display = 'none';
+  }
   const customTexts = document.getElementById('custom-text-container');
   if (active) {
     if (customTexts) customTexts.style.display = 'none';

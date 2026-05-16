@@ -1,5 +1,18 @@
 # DONE
 
+## 授業動画スタジオ化 フェーズ1a: 配信コード安全削除 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+
+配信専用プロジェクトを授業動画生成スタジオへ作り替えるリファクタの第一段。live import されないことを確認済みの配信コードのみを先行削除（分離リファクタが必要な entangled 部分は 1b へ）。
+
+- [x] 削除: `win-native-app/`（C#配信アプリ 436K）、`stream.sh`、`claude-hooks/`、`scripts/setup-hooks.sh`
+- [x] 削除: 未参照ルート `scripts/routes/{twitch,db_viewer,docs_viewer,recordings,avatar}.py`、`scripts/comment_reader.py`
+- [x] 削除: 削除コード対応テスト `test_api_avatar` / `test_api_docs_viewer` / `test_api_recordings` / `test_native_app_patterns`
+- [x] `scripts/web.py` の死にコード除去（未呼び出し確認済み `_restore_session`/`_speak_pending_commits`/`_notify_server_restart`/`/api/start`）＋未使用 `asyncio` import 除去（284→177行）
+
+### 影響範囲・回帰確認
+- アプリ import OK（135ルート）。`pytest -m "not slow"` の **passed=1190 は不変＝1a起因の新規failゼロ**
+- 残 61 fail（test_api_capture42/test_api_stream11/test_wsl_path4/test_api_chat3/test_broadcast_patterns1）は**本セッション開始前の未コミット移行作業に起因**（HEAD では全pass）。フェーズ1b/1cで解消予定
+
 ## 録画品質改善 Step 5+6: AV 同期回帰確認とドキュメント更新（プラン完了） → [plans/recording-quality-improvements.md](plans/recording-quality-improvements.md)
 
 `scripts/verify_av_sync.py --no-flash` で 3 録画（Step 3-1 baseline / Step 3.5 / Step 3-2 final）を計測し、Step 3-2 完了時点でも AV 同期が合格基準を維持していることを確認。プランをステータス「完了」に進めた（Step 4 のみ無期限保留）。

@@ -1,5 +1,7 @@
 // broadcast.html 共有グローバル変数・DOM参照
 // console.log キャプチャは /static/js/lib/console-forwarder.js が担当
+const _qs = new URLSearchParams(location.search);
+const _isRecordingMode = _qs.get('recording') === '1';
 
 // === DOM参照 ===
 const subtitleEl = document.getElementById('subtitle');
@@ -10,14 +12,15 @@ let fadeTimerTeacher = null;
 let fadeTimerStudent = null;
 let todoSettings = {};
 
-// === 音量管理（C#アプリに送信用、ブラウザでは音声再生しない） ===
+// === 音量管理（C#アプリ + ブラウザフォールバック再生） ===
 let volumes = { master: 0.8, tts: 0.8, bgm: 1.0, se: 0.8 };
+let _previewAudio = null;
+let _previewAudioUrl = null;
 
-// === リップシンク同期（配信時は遅延、非配信時はリアルタイム） ===
-let _isStreaming = false;
-let _lipsyncDelay = 100; // 配信時の遅延(ms)、非配信時は0（音声先行送信により大幅削減）
-let _syncTimer = null;   // 遅延タイマー（キャンセル用）
-let _pendingSubtitle = null; // 遅延表示待ちの字幕データ
+// === リップシンク同期 ===
+let _lipsyncDelay = 0;
+let _syncTimer = null;
+let _pendingSubtitle = null;
 
 function applyVolume() {
   // WebView2パネルに音量+syncDelay同期通知
@@ -35,19 +38,6 @@ const ITEM_REGISTRY = [
   { id: 'lesson-text-panel', prefix: 'lesson_text', hasSize: true, defaultZ: 12, skipVisible: true },
   { id: 'lesson-progress-panel', prefix: 'lesson_progress', hasSize: true, defaultZ: 12, skipVisible: true },
 ];
-
-// === アバターストリーム ===
-const avatarImg = document.getElementById('avatar-stream');
-
-// === ウィンドウキャプチャ ===
-const captureContainer = document.getElementById('capture-container');
-const captureLayers = {};
-const captureImgMap = {};      // capture_id -> img element
-let useDirectCapture = false;
-const captureIndexToId = {};   // index -> capture_id
-let snapshotHost = null;
-let snapshotTimer = null;
-const SNAPSHOT_INTERVAL = 200; // 5fps
 
 // === カスタムテキスト ===
 const customTextContainer = document.getElementById('custom-text-container');

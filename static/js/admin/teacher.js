@@ -37,8 +37,34 @@ function _domForKind(kind) {
   return _KIND_DOM[kind] || _KIND_DOM.lesson;
 }
 
+function openBroadcastPreviewModal() {
+  document.querySelector('[data-role="broadcast-preview-overlay"]')?.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.dataset.role = 'broadcast-preview-overlay';
+  overlay.innerHTML = `<div class="modal-box" style="max-width:min(1280px, 96vw); width:min(1280px, 96vw); padding:18px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;">
+      <div>
+        <div style="font-size:1.35rem; font-weight:700; color:#7b1fa2;">動画プレビュー</div>
+        <div style="font-size:0.82rem; color:#7d6d96;">再生状態に合わせて /broadcast をこの画面内で表示します。</div>
+      </div>
+      <button data-action="close" style="padding:8px 14px; background:#f5f0ff; color:#6a5590; border:1px solid #d0c0e8; border-radius:8px; cursor:pointer;">閉じる</button>
+    </div>
+    <div style="border:1px solid #d0c0e8; border-radius:10px; overflow:hidden; background:#000;">
+      <iframe src="/broadcast" style="width:100%; height:min(72vh, 720px); border:0; display:block; background:#000;" allow="autoplay"></iframe>
+    </div>
+  </div>`;
+  overlay.addEventListener('click', e => {
+    if (e.target.dataset?.action === 'close' || e.target === overlay) overlay.remove();
+  });
+  document.body.appendChild(overlay);
+}
+
 // TTS事前生成ポーリングタイマー（key → intervalId）
 let _ttsPregenTimers = {};
+
+// 動画書き出しポーリングタイマー（key → timeoutId）
+let _videoExportTimers = {};
 
 // dialogue 編集用キャッシュ（sectionId → { isV4, wrapper, dialogues }）
 // renderSectionsInto で section の dialogues を読んだ際に登録され、
@@ -350,6 +376,10 @@ async function buildLessonItem(lessonId) {
   step2Body.className = 'lesson-step-body';
 
   let step2Html = `<div class="lesson-step-title">スクリプト生成</div>`;
+  step2Html += `<details style="margin-bottom:8px;" open>
+    <summary style="cursor:pointer; font-weight:600; font-size:0.8rem; color:#6a1b9a; padding:4px 0;">原稿エディタ</summary>
+    <div style="margin-top:6px;">${_buildScriptArea(lessonId, lang, sections)}</div>
+  </details>`;
 
   if (hasSections) {
     // モードB: インポート済み
@@ -432,36 +462,24 @@ async function buildLessonItem(lessonId) {
     }
   }
 
-  // === STEP 4: 授業再生 ===
-  const isRunning = runningThisLesson && lState === 'running';
-  const isPaused = runningThisLesson && lState === 'paused';
-  const isActive = isRunning || isPaused;
+  // === STEP 4: プレビュー再生 / 動画書き出し ===
   // TTSキャッシュ完備チェック（未生成セクションがあれば開始ボタンを無効化）
   const cachedCount = hasSections
     ? sections.filter(s => (ttsCacheMap[s.order_index] || []).length > 0).length
     : 0;
   const allCached = hasSections && cachedCount === sections.length;
   const step4 = document.createElement('div');
-  step4.className = 'lesson-step' + (isActive ? ' step-done' : hasSections ? ' step-active' : ' step-disabled');
+  step4.className = 'lesson-step' + (hasSections ? ' step-active' : ' step-disabled');
   const step4Body = document.createElement('div');
   step4Body.className = 'lesson-step-body';
-  const progressInfo = isActive ? `${statusRes.status.current_index + 1} / ${statusRes.status.total_sections} セクション` : '';
-  const startDisabled = !allCached && !isActive;
-  const startBtnLabel = startDisabled
-    ? `TTS事前生成が必要 (${cachedCount} / ${sections.length})`
-    : `${lang === 'en' ? 'Start Lesson' : '授業開始'} (v${currentVersion})`;
-  const startBtnBg = startDisabled ? '#9e9e9e' : '#2e7d32';
-  const startBtnCursor = startDisabled ? 'not-allowed' : 'pointer';
-  step4Body.innerHTML = `<div class="lesson-step-title">授業再生${isActive ? '（実行中）' : ''}</div>
+  const exportDisabled = !allCached;
+  step4Body.innerHTML = `<div class="lesson-step-title">動画プレビュー / MP4書き出し</div>
     <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <button onclick="startLesson(${lessonId}, '${lang}', ${currentVersion})" class="btn-lesson-start" ${startDisabled ? 'disabled' : ''} style="padding:5px 14px; background:${startBtnBg}; color:#fff; border:none; border-radius:4px; cursor:${startBtnCursor}; font-size:0.8rem;${isActive ? ' display:none;' : ''}">${startBtnLabel}</button>
-      <button onclick="pauseLesson()" class="btn-lesson-pause" style="padding:5px 14px; background:#f57f17; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;${isRunning ? '' : ' display:none;'}">一時停止</button>
-      <button onclick="resumeLesson()" class="btn-lesson-resume" style="padding:5px 14px; background:#2e7d32; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;${isPaused ? '' : ' display:none;'}">再開</button>
-      <button onclick="stopLesson()" class="btn-lesson-stop" style="padding:5px 14px; background:#c62828; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;${isActive ? '' : ' display:none;'}">終了</button>
-      <span class="lesson-state" style="font-size:0.8rem; color:#8a7a9a;">${isRunning ? '再生中' : isPaused ? '一時停止中' : ''}</span>
-      <button onclick="window.open('/broadcast', '_blank', 'width=1920,height=1080')" style="padding:5px 14px; background:#6a1b9a; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">配信プレビュー</button>
+      <button onclick="openBroadcastPreviewModal()" style="padding:5px 14px; background:#6a1b9a; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">動画プレビュー</button>
+      <button onclick="triggerVideoExport(${lessonId}, '${lang}', '${generator}', ${currentVersion})" ${exportDisabled ? 'disabled' : ''} style="padding:5px 14px; background:${exportDisabled ? '#9e9e9e' : '#00897b'}; color:#fff; border:none; border-radius:4px; cursor:${exportDisabled ? 'not-allowed' : 'pointer'}; font-size:0.8rem;">MP4書き出し</button>
     </div>
-    <div class="lesson-progress" style="margin-top:4px; font-size:0.75rem; color:${startDisabled ? '#c62828' : '#8a7a9a'};">${startDisabled ? 'TTS事前生成が未完了です。先に「TTS事前生成」ボタンで音声を生成してください。' : progressInfo}</div>`;
+    <div class="lesson-progress" style="margin-top:4px; font-size:0.75rem; color:${exportDisabled ? '#c62828' : '#8a7a9a'};">${exportDisabled ? 'TTS事前生成が未完了です。先に「TTS一括生成」で音声を生成してください。' : '動画プレビューは見た目確認用です。MP4書き出しはこのまま実行できます。'}</div>
+    <div class="video-export-bar-${lessonId}-${currentVersion}" style="margin-top:8px;"></div>`;
 
   step4.innerHTML = '<div class="lesson-step-num">4</div>';
   step4.appendChild(step4Body);
@@ -474,6 +492,7 @@ async function buildLessonItem(lessonId) {
   body.appendChild(delRow);
 
   details.appendChild(body);
+  syncVideoExportStatus(lessonId, currentVersion);
   return details;
 }
 
@@ -500,6 +519,48 @@ async function createLesson(kind) {
     showToast('コンテンツ作成: ' + result.name, 'success');
     await loadLessons();
   }
+}
+
+async function createLessonFromScript(kind, presetCategory) {
+  kind = kind || _currentKind || 'lesson';
+  if (!_lessonCategories || _lessonCategories.length === 0) {
+    const labelMap = { lesson: '授業', topic_video: '紹介動画' };
+    const label = labelMap[kind] || 'コンテンツ';
+    const ok = await showConfirm(`${label}を作成するには、まずカテゴリを作成してください。\n今すぐカテゴリを作成しますか？`, {
+      title: 'カテゴリが必要です',
+      okLabel: 'カテゴリを作成',
+    });
+    if (ok) createCategory();
+    return;
+  }
+
+  const result = await _showCreateLessonFromScriptModal(_lessonCategories || [], kind, presetCategory || '');
+  if (!result) return;
+
+  const created = await api('POST', '/api/lessons', {
+    name: result.name,
+    category: result.category,
+  });
+  if (!created || !created.ok) {
+    showToast('コンテンツ作成に失敗しました', 'error');
+    return;
+  }
+
+  const sections = _sectionsFromScriptText(result.script);
+  if (!sections.length) {
+    showToast('原稿からセクションを作れませんでした', 'error');
+    return;
+  }
+
+  const imported = await api('POST', `/api/lessons/${created.lesson.id}/import-sections?lang=ja&generator=claude`, { sections });
+  if (!imported || !imported.ok) {
+    showToast('原稿の取り込みに失敗しました', 'error');
+    return;
+  }
+
+  _openLessonIds.add(created.lesson.id);
+  showToast(`原稿からコンテンツを作成しました: ${result.name}`, 'success');
+  await loadLessons();
 }
 
 function _showCreateLessonModal(cats) {
@@ -545,6 +606,66 @@ function _showCreateLessonModal(cats) {
     });
     nameEl.addEventListener('keydown', e => {
       if (e.key === 'Enter') doResolve('ok');
+      if (e.key === 'Escape') doResolve('cancel');
+    });
+
+    document.body.appendChild(overlay);
+    catEl.focus();
+  });
+}
+
+function _showCreateLessonFromScriptModal(cats, kind, presetCategory) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    const options = cats.map(c => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join('');
+    const title = kind === 'topic_video' ? '紹介動画を原稿から作成' : '授業動画を原稿から作成';
+    overlay.innerHTML = `<div class="modal-box" style="max-width:760px; width:min(760px, 92vw);">
+      <h3>${title}</h3>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <select id="_lesson_script_cat" class="modal-input" style="padding:6px 8px;">
+          <option value="" disabled selected>カテゴリを選択</option>
+          ${options}
+        </select>
+        <input type="text" id="_lesson_script_name" class="modal-input" placeholder="コンテンツ名">
+        <textarea id="_lesson_script_body" class="modal-input" rows="12" placeholder="先生: こんにちは！&#10;生徒: お願いします！&#10;&#10;先生: 次の話題に進みます。" style="resize:vertical;"></textarea>
+        <div style="font-size:0.78rem; color:#7a6a96; line-height:1.6;">
+          空行でセクション分割、<code>先生:</code> / <code>生徒:</code> で発話として取り込みます。
+        </div>
+      </div>
+      <div class="btn-group" style="margin-top:12px;">
+        <button class="primary" data-action="ok">作成</button>
+        <button class="secondary" data-action="cancel">キャンセル</button>
+      </div>
+    </div>`;
+
+    const catEl = overlay.querySelector('#_lesson_script_cat');
+    const nameEl = overlay.querySelector('#_lesson_script_name');
+    const scriptEl = overlay.querySelector('#_lesson_script_body');
+    if (presetCategory) catEl.value = presetCategory;
+
+    const doResolve = (action) => {
+      if (action === 'ok') {
+        const category = catEl.value;
+        const name = nameEl.value.trim();
+        const script = scriptEl.value.trim();
+        if (!category) { catEl.style.borderColor = '#c62828'; catEl.focus(); return; }
+        if (!name) { nameEl.style.borderColor = '#c62828'; nameEl.focus(); return; }
+        if (!script) { scriptEl.style.borderColor = '#c62828'; scriptEl.focus(); return; }
+        overlay.remove();
+        resolve({ name, category, script });
+      } else {
+        overlay.remove();
+        resolve(null);
+      }
+    };
+
+    overlay.addEventListener('click', e => {
+      const action = e.target.dataset?.action;
+      if (action) doResolve(action);
+    });
+    scriptEl.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doResolve('ok');
       if (e.key === 'Escape') doResolve('cancel');
     });
 
@@ -705,7 +826,7 @@ function _findStatusEl(lessonId) {
 function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo, langPlan, versionNumber) {
   container.innerHTML = '';
   if (!sections || !sections.length) {
-    container.innerHTML = '<div style="color:#8a7a9a; font-size:0.8rem; padding:8px;">スクリプトがありません。「JSONインポート」でセクションを追加してください。</div>';
+    container.innerHTML = '<div style="color:#8a7a9a; font-size:0.8rem; padding:8px;">スクリプトがありません。上の「原稿エディタ」か「JSONインポート」から追加してください。</div>';
     return;
   }
   ttsCacheMap = ttsCacheMap || {};
@@ -1116,39 +1237,6 @@ async function _reorderSection(lessonId, sectionId, direction) {
 
 // --- 授業制御 ---
 
-async function startLesson(lessonId, lang, version) {
-  lang = lang || _getLessonLang(lessonId);
-  let url = `/api/lessons/${lessonId}/start?lang=${lang}&generator=claude`;
-  if (version) url += `&version=${version}`;
-  const res = await api('POST', url);
-  if (res && res.ok) {
-    showToast(lang === 'en' ? 'Lesson started' : '授業開始', 'success');
-    await loadLessons();
-  } else if (res && res.error) {
-    showToast('Error: ' + res.error, 'error');
-  } else {
-    showToast('授業開始に失敗しました', 'error');
-  }
-}
-
-async function pauseLesson() {
-  const res = await api('POST', '/api/lessons/pause');
-  if (res && res.ok) await loadLessons();
-}
-
-async function resumeLesson() {
-  const res = await api('POST', '/api/lessons/resume');
-  if (res && res.ok) await loadLessons();
-}
-
-async function stopLesson() {
-  const res = await api('POST', '/api/lessons/stop');
-  if (res && res.ok) {
-    showToast('授業停止', 'success');
-    await loadLessons();
-  }
-}
-
 // --- インライン音声再生 ---
 
 let _currentAudio = null;
@@ -1324,6 +1412,176 @@ function _copyToClipboard(text, btn) {
 function _copyVersionUpCmd(lessonId, lessonName, btn) {
   const cmd = `授業生成「#${lessonId} ${lessonName}」をバージョンアップ`;
   _copyToClipboard(cmd, btn);
+}
+
+function _speakerMeta(rawSpeaker) {
+  const s = String(rawSpeaker || '').trim().toLowerCase();
+  if (['teacher', '先生'].includes(s)) {
+    return { speaker: 'teacher', label: '先生', emotion: 'joy' };
+  }
+  if (['student', '生徒'].includes(s)) {
+    return { speaker: 'student', label: '生徒', emotion: 'surprised' };
+  }
+  return null;
+}
+
+function _normalizeScriptLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^(先生|生徒|teacher|student)\s*[:：]\s*(.+)$/i);
+  if (!match) return null;
+  const meta = _speakerMeta(match[1]);
+  if (!meta) return null;
+  return {
+    speaker: meta.speaker,
+    label: meta.label,
+    emotion: meta.emotion,
+    content: (match[2] || '').trim(),
+  };
+}
+
+function _scriptTextFromSections(sections) {
+  const lines = [];
+  for (const section of (sections || [])) {
+    let dialogues = [];
+    try {
+      const parsed = typeof section.dialogues === 'string'
+        ? JSON.parse(section.dialogues || '[]')
+        : (section.dialogues || []);
+      dialogues = Array.isArray(parsed) ? parsed : (parsed.dialogues || []);
+    } catch (e) {
+      dialogues = [];
+    }
+    if (dialogues.length) {
+      for (const dlg of dialogues) {
+        const meta = _speakerMeta(dlg.speaker) || { label: '先生' };
+        lines.push(`${meta.label}: ${dlg.content || ''}`);
+      }
+    } else if (section.content) {
+      lines.push(section.content);
+    }
+    lines.push('');
+  }
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  return lines.join('\n');
+}
+
+function _sectionsFromScriptText(scriptText) {
+  const normalized = String(scriptText || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+
+  const blocks = normalized
+    .split(/\n{2,}/)
+    .map(block => block.trim())
+    .filter(Boolean);
+
+  const sections = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const lines = blocks[i].split('\n').map(line => line.trim()).filter(Boolean);
+    if (!lines.length) continue;
+
+    const dialogues = lines.map(_normalizeScriptLine).filter(Boolean);
+    const hasDialogueFormat = dialogues.length === lines.length && dialogues.length > 0;
+    const contentText = hasDialogueFormat
+      ? dialogues.map(dlg => `${dlg.label}: ${dlg.content}`).join('\n')
+      : lines.join('\n');
+    const firstText = hasDialogueFormat
+      ? dialogues.map(dlg => dlg.content).join(' ')
+      : lines.join(' ');
+
+    sections.push({
+      section_type: i === 0 ? 'introduction' : 'explanation',
+      title: '',
+      content: contentText,
+      tts_text: contentText,
+      display_text: firstText,
+      emotion: hasDialogueFormat ? (dialogues[0].emotion || 'joy') : 'joy',
+      wait_seconds: 3,
+      dialogues: hasDialogueFormat ? dialogues.map(dlg => ({
+        speaker: dlg.speaker,
+        content: dlg.content,
+        tts_text: dlg.content,
+        emotion: dlg.emotion || 'joy',
+      })) : [],
+    });
+  }
+  return sections;
+}
+
+function _findScriptArea(lessonId) {
+  const item = _findLessonItem(lessonId);
+  return item ? item.querySelector(`.lesson-script-area[data-lesson-id="${lessonId}"]`) : null;
+}
+
+function _buildScriptArea(lessonId, lang, sections) {
+  const initialText = _scriptTextFromSections(sections);
+  return `<div class="lesson-script-area" data-lesson-id="${lessonId}" style="margin-bottom:10px; padding:10px; background:#faf7ff; border:1px solid #d0c0e8; border-radius:6px;">
+    <div style="font-size:0.8rem; color:#4a3b66; line-height:1.6; margin-bottom:8px;">
+      原稿をそのまま貼り付けて編集できます。空行ごとにセクション分割、<code>先生:</code> / <code>生徒:</code> で発話として取り込みます。
+    </div>
+    <textarea rows="10" placeholder="先生: こんにちは！&#10;生徒: お願いします！&#10;&#10;先生: 次の話題に進みます。" style="width:100%; padding:8px 10px; background:#fff; color:#2a1f40; border:1px solid #d0c0e8; border-radius:4px; font-size:0.8rem; line-height:1.6; resize:vertical;">${esc(initialText)}</textarea>
+    <div style="display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <button onclick="importScriptTextInline(${lessonId}, '${lang}', this)" style="padding:6px 18px; background:#7b1fa2; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.85rem; font-weight:600;">原稿を保存</button>
+      <button onclick="loadCurrentScriptIntoEditor(${lessonId})" style="padding:6px 14px; background:#fff; color:#6a1b9a; border:1px solid #d0c0e8; border-radius:4px; cursor:pointer; font-size:0.8rem;">現在の原稿を読み込む</button>
+      <span class="script-inline-status" style="font-size:0.75rem; color:#8a7a9a;"></span>
+    </div>
+  </div>`;
+}
+
+async function loadCurrentScriptIntoEditor(lessonId) {
+  const area = _findScriptArea(lessonId);
+  if (!area) return;
+  const textarea = area.querySelector('textarea');
+  const statusEl = area.querySelector('.script-inline-status');
+  if (!textarea) return;
+
+  let apiUrl = `/api/lessons/${lessonId}`;
+  const currentVersion = _getLessonVersion(lessonId, _getLessonLang(lessonId));
+  if (currentVersion) apiUrl += `?version=${currentVersion}`;
+  const res = await api('GET', apiUrl);
+  if (!res || !res.ok) {
+    showToast('原稿の読み込みに失敗しました', 'error');
+    return;
+  }
+  const lang = _getLessonLang(lessonId);
+  const sections = (res.sections || []).filter(s => (s.lang || 'ja') === lang && (s.generator || 'claude') === 'claude');
+  textarea.value = _scriptTextFromSections(sections);
+  if (statusEl) statusEl.textContent = sections.length ? `${sections.length}セクション分の原稿を読み込みました` : 'まだ原稿がありません';
+}
+
+async function importScriptTextInline(lessonId, lang, btnEl) {
+  const area = btnEl.closest('.lesson-script-area');
+  const textarea = area ? area.querySelector('textarea') : null;
+  const statusEl = area ? area.querySelector('.script-inline-status') : null;
+  const scriptText = (textarea && textarea.value ? textarea.value : '').trim();
+
+  if (!scriptText) {
+    showToast('原稿を貼り付けてください', 'error');
+    return;
+  }
+
+  const sections = _sectionsFromScriptText(scriptText);
+  if (!sections.length) {
+    showToast('原稿からセクションを作れませんでした', 'error');
+    return;
+  }
+
+  const ok = await showConfirm(
+    `${sections.length}セクションとして保存します。既存のClaude Codeセクション（${lang}）は上書きされます。`,
+    { title: '原稿を保存' }
+  );
+  if (!ok) return;
+
+  if (statusEl) statusEl.innerHTML = '<span class="lesson-spinner">原稿を保存中...</span>';
+  const res = await api('POST', `/api/lessons/${lessonId}/import-sections?lang=${lang}&generator=claude`, { sections });
+  if (res && res.ok) {
+    showToast(`原稿を保存しました: ${res.count}セクション`, 'success');
+    _openLessonIds.add(lessonId);
+    await loadLessons();
+  } else {
+    if (statusEl) statusEl.textContent = '';
+    showToast('原稿の保存に失敗: ' + (res && res.error ? res.error : '不明なエラー'), 'error');
+  }
 }
 
 async function importClaudeSectionsInline(lessonId, lang, btnEl) {
@@ -1534,6 +1792,14 @@ function selectCategory(slug) {
   loadLessons();
 }
 
+async function focusCategoryLessons(slug) {
+  _selectedCategory = slug || null;
+  await loadLessons();
+  const dom = _domForKind(_currentKind);
+  const list = document.getElementById(dom.list);
+  if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function openCategoryManager() {
   const cats = _lessonCategories || [];
   const overlay = document.createElement('div');
@@ -1711,10 +1977,12 @@ function _buildVersionSelector(lessonId, lang, generator, versions, currentVersi
       <button onclick="showImprovePanel(${lessonId}, '${lang}', '${generator}', ${currentVersion})" style="padding:4px 14px; background:#d50000; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.78rem; font-weight:700; letter-spacing:0.5px;">強制バージョンアップ</button>
       <button onclick="showVersionDiff(${lessonId}, '${lang}', '${generator}', ${currentVersion})" style="padding:2px 8px; background:#f5f0ff; color:#6a5590; border:1px solid #d0c0e8; border-radius:3px; cursor:pointer; font-size:0.68rem;">比較...</button>
       <button onclick="triggerTtsPregen(${lessonId}, '${lang}', '${generator}', ${currentVersion})" style="padding:2px 8px; background:#4a148c; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.68rem;">TTS一括生成</button>
+      <button onclick="triggerVideoExport(${lessonId}, '${lang}', '${generator}', ${currentVersion})" style="padding:2px 8px; background:#00897b; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.68rem;">動画書き出し</button>
       ${versions.length > 1 ? `<button onclick="_deleteVersion(${lessonId}, ${currentVersion}, '${lang}', '${generator}')" style="padding:2px 8px; background:#c62828; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.68rem;">削除</button>` : ''}
     </div>
     ${verifyHtml}
     <div class="tts-pregen-bar-${lessonId}-${currentVersion}" style="margin-top:6px;"></div>
+    <div class="video-export-bar-${lessonId}-${currentVersion}" style="margin-top:6px;"></div>
     <div class="verify-results-${lessonId}-${currentVersion}"></div>
     <div class="improve-panel-${lessonId}-${currentVersion}" style="display:none;"></div>
     <div class="diff-panel-${lessonId}" style="display:none;"></div>
@@ -2282,8 +2550,9 @@ async function loadLearningsDashboard() {
     const catName = st.category_name || st.category || '未分類';
     const hasPromptContent = !!(cat.prompt_content);
 
-    html += `<div class="learning-card">
-      <div class="learning-card-head">
+    const isFocused = _selectedCategory === st.category;
+    html += `<div class="learning-card${isFocused ? ' learning-card--focused' : ''}">
+      <div class="learning-card-head" onclick="focusCategoryLessons('${esc(st.category)}')" title="このカテゴリの授業を表示">
         <span class="learning-card-name">${esc(catName)}</span>
         <span class="learning-card-meta">${lessonCount}授業 / 注釈${total}件</span>
       </div>
@@ -2294,12 +2563,19 @@ async function loadLearningsDashboard() {
         <span class="last">最終分析: ${esc(lastAnalysis)}</span>
       </div>
       <div class="learning-card-actions">
+        <button onclick="createLessonFromScript('lesson', '${esc(st.category)}')" class="learning-btn learning-btn--improve">原稿から作成</button>
+      </div>`;
+
+    html += `<details class="learning-detail" style="margin-top:6px;">
+      <summary>詳細運用</summary>
+      <div class="learning-card-actions" style="margin-top:8px;">
         <button onclick="executeLearningAnalysis('${esc(st.category)}')" class="learning-btn learning-btn--analyze">分析を実行</button>
         <button onclick="executePromptImprove('${esc(st.category)}')" class="learning-btn learning-btn--improve">プロンプトを改善</button>
         ${st.category && !hasPromptContent ? `<button onclick="createCategoryPrompt('${esc(st.category)}')" class="learning-btn learning-btn--create">専用プロンプト作成</button>` : ''}
         ${hasPromptContent ? `<span class="learning-prompt-badge">専用プロンプトあり</span>` : ''}
         <button onclick="toggleAnnotatedSections('${esc(st.category)}')" class="learning-btn learning-btn--annot" id="annot-btn-${esc(st.category)}">注釈一覧 ▼</button>
-      </div>`;
+      </div>
+    </details>`;
 
     // 注釈セクション一覧（展開用コンテナ）
     html += `<div id="annot-panel-${esc(st.category)}" class="annot-panel" style="display:none;"></div>`;
@@ -2651,4 +2927,148 @@ async function cancelTtsPregen(lessonId, lang, generator, version) {
     const el = document.querySelector(`.tts-pregen-bar-${lessonId}-${version}`);
     if (el) el.innerHTML = '';
   }
+}
+
+async function triggerVideoExport(lessonId, lang, generator, version) {
+  const bars = document.querySelectorAll(`.video-export-bar-${lessonId}-${version}`);
+  if (bars.length) {
+    bars.forEach(bar => bar.innerHTML = _buildVideoExportStatusHtml({
+      state: 'starting',
+      progress: '書き出しジョブを準備中',
+    }));
+  }
+  try {
+    await api('POST', `/api/video/export/${lessonId}`, {
+      lang,
+      generator,
+      version_number: version,
+    });
+    showToast('動画書き出しを開始しました', 'success');
+    pollVideoExport(lessonId, version, true);
+  } catch (err) {
+    if (bars.length) {
+      bars.forEach(bar => bar.innerHTML = _buildVideoExportStatusHtml({
+        state: 'error',
+        error: `開始失敗: ${err.message || String(err)}`,
+      }));
+    }
+    showToast('動画書き出し開始に失敗しました', 'error');
+  }
+}
+
+function _videoExportTimerKey(lessonId, version) {
+  return `${lessonId}_${version}`;
+}
+
+function _stopVideoExportPolling(lessonId, version) {
+  const key = _videoExportTimerKey(lessonId, version);
+  if (_videoExportTimers[key]) {
+    clearTimeout(_videoExportTimers[key]);
+    delete _videoExportTimers[key];
+  }
+}
+
+function _scheduleVideoExportPolling(lessonId, version, delayMs) {
+  const key = _videoExportTimerKey(lessonId, version);
+  _stopVideoExportPolling(lessonId, version);
+  _videoExportTimers[key] = setTimeout(() => pollVideoExport(lessonId, version), delayMs);
+}
+
+function _videoExportPercent(st) {
+  const progress = String(st && st.progress ? st.progress : '');
+  if (st && st.state === 'done') return 100;
+  if (st && st.state === 'starting') return 5;
+  if (progress.includes('タイムライン')) return 15;
+  if (progress.includes('音声マージ')) return 40;
+  if (progress.includes('録画中')) return 75;
+  if (progress.includes('FFmpeg')) return 92;
+  if (st && st.state === 'running') return 20;
+  return 0;
+}
+
+function _buildVideoExportStatusHtml(st) {
+  const state = st && st.state ? st.state : 'idle';
+  if (state === 'idle') return '';
+
+  const percent = _videoExportPercent(st);
+  const progress = esc(st.progress || '');
+  const error = esc(st.error || '不明');
+  const filename = (st.output || '').split('/').pop() || '';
+  const streamUrl = filename ? `/api/video/stream/${encodeURIComponent(filename)}` : '';
+  const downloadUrl = filename ? `/api/video/download/${encodeURIComponent(filename)}` : '';
+
+  if (state === 'error') {
+    return `<div style="padding:10px 12px; background:#fff4f4; border:1px solid #ef9a9a; border-radius:8px;">
+      <div style="font-size:0.82rem; font-weight:700; color:#c62828;">書き出しエラー</div>
+      <div style="margin-top:4px; font-size:0.75rem; color:#c62828; white-space:pre-wrap; word-break:break-word;">${error}</div>
+    </div>`;
+  }
+
+  if (state === 'done') {
+    return `<div style="padding:10px 12px; background:#f1fbf8; border:1px solid #9ad7c8; border-radius:8px;">
+      <div style="font-size:0.82rem; font-weight:700; color:#1b7f6b;">書き出し完了</div>
+      <div style="margin-top:4px; font-size:0.75rem; color:#35756b;">MP4の生成が終わりました。書き出し動画タブでも確認できます。</div>
+      <div style="margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        ${streamUrl ? `<a href="${streamUrl}" target="_blank" style="font-size:0.75rem; color:#00796b;">再生</a>` : ''}
+        ${downloadUrl ? `<a href="${downloadUrl}" target="_blank" style="font-size:0.75rem; color:#00796b;">保存</a>` : ''}
+        ${filename ? `<span style="font-size:0.72rem; color:#6a5590;">${esc(filename)}</span>` : ''}
+      </div>
+    </div>`;
+  }
+
+  const title = state === 'starting' ? '書き出し開始中' : '書き出し中';
+  return `<div style="padding:10px 12px; background:#effaf8; border:1px solid #9ad7c8; border-radius:8px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+      <div style="font-size:0.82rem; font-weight:700; color:#00897b;">${title}</div>
+      <div style="font-size:0.74rem; color:#00796b;">${percent}%</div>
+    </div>
+    <div style="margin-top:6px; height:8px; background:#d9f2ee; border-radius:999px; overflow:hidden;">
+      <div style="width:${percent}%; height:100%; background:#00a896; border-radius:999px; transition:width 0.3s ease;"></div>
+    </div>
+    <div style="margin-top:6px; font-size:0.75rem; color:#236b62;">${progress || '状態を確認中...'}</div>
+    <div style="margin-top:3px; font-size:0.7rem; color:#6a5590;">この表示は自動更新されます。</div>
+  </div>`;
+}
+
+async function syncVideoExportStatus(lessonId, version) {
+  const bars = document.querySelectorAll(`.video-export-bar-${lessonId}-${version}`);
+  if (!bars.length) return;
+  try {
+    const st = await api('GET', `/api/video/export/${lessonId}/status`);
+    if (!st || st.state === 'idle') {
+      bars.forEach(bar => bar.innerHTML = '');
+      _stopVideoExportPolling(lessonId, version);
+      return;
+    }
+    const html = _buildVideoExportStatusHtml(st);
+    bars.forEach(bar => bar.innerHTML = html);
+    if (st.state === 'running' || st.state === 'starting') {
+      _scheduleVideoExportPolling(lessonId, version, 1500);
+    } else {
+      _stopVideoExportPolling(lessonId, version);
+    }
+  } catch (err) {
+    const html = _buildVideoExportStatusHtml({
+      state: 'error',
+      error: `状態取得失敗: ${err.message || String(err)}`,
+    });
+    bars.forEach(bar => bar.innerHTML = html);
+    _stopVideoExportPolling(lessonId, version);
+  }
+}
+
+async function pollVideoExport(lessonId, version, immediate = false) {
+  const bars = document.querySelectorAll(`.video-export-bar-${lessonId}-${version}`);
+  if (!bars.length) return;
+  if (immediate) {
+    await syncVideoExportStatus(lessonId, version);
+    return;
+  }
+  await syncVideoExportStatus(lessonId, version);
+  try {
+    const st = await api('GET', `/api/video/export/${lessonId}/status`);
+    if (st && st.state === 'done' && typeof loadVideos === 'function') {
+      loadVideos();
+    }
+  } catch (err) {}
 }

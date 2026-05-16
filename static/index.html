@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>AI Twitch Cast</title>
+<title>AI Video Studio</title>
 <link rel="stylesheet" href="/static/css/index.css?v=6">
 <script src="/static/js/lib/console-forwarder.js"></script>
 <script src="/static/js/lib/api-client.js?v=4"></script>
@@ -13,18 +13,10 @@
 <body>
 
 <div class="header">
-  <h1><a href="/">AI Twitch Cast</a> <span id="app-version" style="font-size:0.65rem; color:#9a88b5; font-weight:400;"></span></h1>
+  <h1><a href="/">AI Video Studio</a> <span id="app-version" style="font-size:0.65rem; color:#9a88b5; font-weight:400;"></span></h1>
 </div>
 
-<div class="status-bar" id="status-bar">
-  <div class="status-item">
-    <span class="status-dot off" id="sb-stream"></span>
-    <span class="status-label">配信</span>
-    <span class="status-value" id="sb-stream-text">停止中</span>
-  </div>
-</div>
-
-<div class="character-banner" id="character-banner" onclick="switchTab('character', document.querySelectorAll('.tab')[1])" title="クリックでキャラクター設定を開く">
+<div class="character-banner" id="character-banner" onclick="switchTab('character', document.querySelector('.tab[onclick*=\"character\"]'))" title="クリックでキャラクター設定を開く">
   <div class="cb-name" id="cb-name">---</div>
   <div class="cb-details">
     <span class="cb-tag cb-lang" id="cb-lang">---</span>
@@ -36,23 +28,27 @@
 
 <div class="tabs">
   <div class="tab active" onclick="switchTab('character', this)">キャラクター</div>
-  <div class="tab" onclick="switchTab('convmode', this)">会話モード</div>
-  <div class="tab" onclick="switchTab('layout', this)">配信画面</div>
+  <div class="tab" onclick="switchTab('layout', this)">画面デザイン</div>
   <div class="tab" onclick="switchTab('sound', this)">サウンド</div>
-  <div class="tab" onclick="switchTab('chat', this)">チャット</div>
-  <div class="tab" onclick="switchTab('todo', this)">TODO</div>
-  <div class="tab" onclick="switchTab('debug', this)">Debug</div>
-  <div class="tab" onclick="switchTab('db', this)">DB</div>
-  <div class="tab" onclick="switchTab('docs', this)">Docs</div>
-  <div class="tab" onclick="switchTab('recordings', this)">録画</div>
+  <div class="tab" onclick="switchTab('convmode', this)">動画コンテンツ</div>
+  <div class="tab" onclick="switchTab('videos', this)">書き出し動画</div>
 </div>
 
 <div class="main">
 
-  <!-- ===== 配信画面 ===== -->
+  <!-- ===== 画面デザイン ===== -->
   <div class="tab-content" id="tab-layout">
     <div class="card">
-      <h2>配信画面</h2>
+      <h2>動画画面デザイン</h2>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <button onclick="applyLayoutPreset('lesson-map')"
+          style="padding:8px 14px; background:#7c4dff; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:0.82rem;">
+          授業スライド風プリセット
+        </button>
+        <span style="font-size:0.78rem; color:#9a88b5;">
+          左右アバター・上タイトル・中央説明・右進行表・下字幕に一括配置します
+        </span>
+      </div>
       <div id="panel-list">
         <details class="panel-item"><summary>背景</summary><div class="panel-body">
           <div style="margin-bottom:8px;">
@@ -91,7 +87,6 @@
         </div></details>
       </div>
       <!-- 子パネル管理UIは panel-ui.js の injectChildPanelSection() で注入 -->
-      <div id="capture-panels"></div>
       <div id="custom-text-panels"></div>
       <button onclick="addCustomText()" style="margin-top:12px; padding:6px 16px; background:#7c4dff; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">+ テキスト追加</button>
       <div class="status" id="layout-status" style="margin-top:8px; font-size:0.75rem;">変更は自動保存されます</div>
@@ -152,7 +147,7 @@
     <!-- セリフ -->
     <div class="char-subcontent" id="char-sub-script">
       <div class="card">
-        <h2>配信言語</h2>
+        <h2>動画言語</h2>
         <div id="language-modes"></div>
         <div id="lang-description" style="margin-top:10px; padding:10px 14px; background:#f3e5f5; border-radius:8px; font-size:0.85rem; color:#4a148c; display:none;"></div>
       </div>
@@ -290,7 +285,7 @@
         </div>
       </div>
       <div class="card">
-        <h2><span class="layer-badge">第3層</span> セルフメモ <span style="font-size:0.7rem; font-weight:normal; color:#9a88b5;">15分ごと更新・配信中の記憶</span></h2>
+        <h2><span class="layer-badge">第3層</span> セルフメモ <span style="font-size:0.7rem; font-weight:normal; color:#9a88b5;">生成時に参照する記憶</span></h2>
         <div id="layer-self-note" class="layer-content"><span style="color:#9a88b5;">読み込み中...</span></div>
         <div class="btn-row" style="margin-top:6px;">
           <button class="secondary" style="font-size:0.7rem; padding:3px 8px;" onclick="regenerateSelfNote()">AI再生成</button>
@@ -306,8 +301,8 @@
         </details>
       </div>
       <div class="card" style="background:linear-gradient(135deg, #f8f6ff, #f3e5f5); border:1px dashed #d0c0e8;">
-        <h2><span class="layer-badge" style="background:#e0d8f0; color:#6a5590;">第5層</span> リアルタイム状態 <span style="font-size:0.7rem; font-weight:normal; color:#9a88b5;">配信タイトル・トピック・TODO</span></h2>
-        <div style="font-size:0.82rem; color:#6a5590;">配信中に自動注入されます（Twitchタイトル・現在のトピック・作業中タスク）</div>
+        <h2><span class="layer-badge" style="background:#e0d8f0; color:#6a5590;">第5層</span> 生成時コンテキスト <span style="font-size:0.7rem; font-weight:normal; color:#9a88b5;">トピック・動画内容</span></h2>
+        <div style="font-size:0.82rem; color:#6a5590;">動画生成時のトピックやコンテンツ情報が反映されます</div>
       </div>
       <div class="card">
         <h2>発話設定</h2>
@@ -392,7 +387,7 @@
         <span class="vol-pct" id="vol-tts-pct">80%</span>
       </div>
       <div class="vol-row" style="margin-top:10px;">
-        <span class="vol-label">配信遅延</span>
+        <span class="vol-label">口パク遅延</span>
         <input type="range" id="sync-delay" min="0" max="3000" step="50" value="500" class="vol-slider"
           oninput="onSyncDelay(this)">
         <span class="vol-pct" id="sync-delay-pct">500ms</span>
@@ -617,9 +612,8 @@ users       1──N  comments      (user_id)</div>
   <div class="tab-content" id="tab-convmode">
     <!-- サブタブ -->
     <div class="char-subtabs">
-      <div class="char-subtab active" onclick="switchConvSubtab('teacher', this)">教師モード</div>
+      <div class="char-subtab active" onclick="switchConvSubtab('teacher', this)">授業動画</div>
       <div class="char-subtab" onclick="switchConvSubtab('topic-video', this)">紹介動画</div>
-      <div class="char-subtab" onclick="switchConvSubtab('casual', this)">雑談モード</div>
     </div>
 
     <!-- 教師モード -->
@@ -655,27 +649,20 @@ users       1──N  comments      (user_id)</div>
       </div>
     </div>
 
-    <!-- 雑談モード（プレースホルダー） -->
-    <div class="char-subcontent" id="conv-sub-casual">
-      <div class="card">
-        <h2>雑談モード</h2>
-        <p style="color:#9a88b5;">準備中</p>
-      </div>
-    </div>
   </div>
 
-  <!-- ===== 録画 ===== -->
-  <div class="tab-content" id="tab-recordings">
+  <!-- ===== 書き出し動画 ===== -->
+  <div class="tab-content" id="tab-videos">
     <div class="card">
       <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-        <h2 style="margin:0;">録画ファイル</h2>
-        <button onclick="loadRecordings()" style="padding:3px 10px; font-size:0.75rem; background:#7b1fa2; color:#fff; border:none; border-radius:4px; cursor:pointer;">↻ 更新</button>
-        <span id="recordings-count" style="font-size:0.75rem; color:#9a88b5;"></span>
+        <h2 style="margin:0;">書き出し動画</h2>
+        <button onclick="loadVideos()" style="padding:3px 10px; font-size:0.75rem; background:#7b1fa2; color:#fff; border:none; border-radius:4px; cursor:pointer;">↻ 更新</button>
+        <span id="videos-count" style="font-size:0.75rem; color:#9a88b5;"></span>
       </div>
       <p style="font-size:0.75rem; color:#9a88b5; margin-bottom:8px;">
-        C#ネイティブ配信アプリの「Rec」で録画したMP4が <code>videos/</code> に保存されます。
+        生成したMP4は <code>exports/</code> に保存されます。
       </p>
-      <div id="recordings-list" style="font-size:0.85rem;">読み込み中...</div>
+      <div id="videos-list" style="font-size:0.85rem;">読み込み中...</div>
     </div>
   </div>
 
@@ -687,20 +674,16 @@ users       1──N  comments      (user_id)</div>
 <script src="/static/js/admin/utils.js"></script>
 <script src="/static/js/admin/status.js"></script>
 <script src="/static/js/admin/panel-items.js"></script>
-<script src="/static/js/admin/character.js?v=3"></script>
+<script src="/static/js/admin/character.js?v=4"></script>
 <script src="/static/js/admin/language.js"></script>
 <script src="/static/js/admin/sound.js"></script>
-<script src="/static/js/admin/db.js"></script>
 <script src="/static/js/admin/todo.js"></script>
-<script src="/static/js/admin/chat.js"></script>
 <script src="/static/js/admin/markdown.js"></script>
-<script src="/static/js/admin/docs.js"></script>
 <script src="/static/js/admin/lighting.js"></script>
-<script src="/static/js/admin/debug.js"></script>
-<script src="/static/js/admin/layout.js"></script>
+<script src="/static/js/admin/layout.js?v=2"></script>
 <script src="/static/js/admin/files.js"></script>
-<script src="/static/js/admin/teacher.js?v=21"></script>
-<script src="/static/js/admin/recordings.js"></script>
+<script src="/static/js/admin/teacher.js?v=30"></script>
+<script src="/static/js/admin/videos.js?v=5"></script>
 <script src="/static/js/admin/init.js"></script>
 </body>
 </html>

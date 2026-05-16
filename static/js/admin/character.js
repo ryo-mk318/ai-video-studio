@@ -137,14 +137,30 @@ async function _uploadCharVrm(input) {
       formData.append('file', file);
       const res = await fetch('/api/files/' + category + '/upload', { method: 'POST', body: formData });
       const data = await res.json();
-      if (data.ok) showToast('アップロード完了: ' + (data.file || file.name), 'success');
-      else showToast('アップロード失敗: ' + (data.error || ''), 'error');
+      if (data.ok) {
+        const uploadedFile = data.file || file.name;
+        await selectFile(category, uploadedFile);
+        if (statusEl) {
+          statusEl.textContent = '追加して適用しました: ' + uploadedFile;
+          statusEl.style.color = '#2e7d32';
+        }
+        showToast('アップロード完了: ' + uploadedFile, 'success');
+      } else {
+        if (statusEl) {
+          statusEl.textContent = 'アップロード失敗: ' + (data.error || '');
+          statusEl.style.color = '#c62828';
+        }
+        showToast('アップロード失敗: ' + (data.error || ''), 'error');
+      }
     } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = 'アップロード失敗: ' + e.message;
+        statusEl.style.color = '#c62828';
+      }
       showToast('アップロード失敗: ' + e.message, 'error');
     }
   }
   input.value = '';
-  if (statusEl) statusEl.textContent = '';
   _loadCharVrmFiles();
 }
 

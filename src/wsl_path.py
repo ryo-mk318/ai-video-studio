@@ -1,6 +1,7 @@
-"""WSL関連ユーティリティ（パス変換・ホストIP取得）"""
+"""WSL・OS環境ユーティリティ（パス変換・ホストIP取得）"""
 
 import os
+import platform
 import subprocess
 
 
@@ -9,8 +10,15 @@ def is_wsl() -> bool:
     return os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop") or "microsoft" in os.uname().release.lower()
 
 
+def is_mac() -> bool:
+    """macOS環境かどうかを判定する"""
+    return platform.system() == "Darwin"
+
+
 def _is_mirrored_mode() -> bool:
     """WSL2がmirroredネットワーキングモードかどうかを判定する"""
+    if not is_wsl():
+        return False
     try:
         wslconfig = os.path.expanduser("/mnt/c/Users") + "/" + os.environ.get("WIN_USER", "akira") + "/.wslconfig"
         with open(wslconfig, "r") as f:
@@ -39,7 +47,9 @@ def _is_mirrored_mode() -> bool:
 
 
 def get_windows_host_ip() -> str:
-    """WSLからWindows側のIPアドレスを取得する。mirroredモードではlocalhostを返す"""
+    """WSLからWindows側のIPアドレスを取得する。WSL以外の環境ではlocalhostを返す"""
+    if not is_wsl():
+        return "localhost"
     if _is_mirrored_mode():
         return "localhost"
     try:
@@ -63,7 +73,9 @@ def resolve_host(host: str) -> str:
 
 
 def get_wsl_ip() -> str:
-    """WSL2自身のIPアドレスを取得する。mirroredモードではlocalhostを返す"""
+    """WSL2自身のIPアドレスを取得する。WSL以外の環境ではlocalhostを返す"""
+    if not is_wsl():
+        return "localhost"
     if _is_mirrored_mode():
         return "localhost"
     try:
@@ -78,7 +90,9 @@ def get_wsl_ip() -> str:
 
 
 def to_windows_path(wsl_path: str) -> str:
-    """WSLのパスをWindowsパス（UNC形式）に変換する"""
+    """WSLのパスをWindowsパス（UNC形式）に変換する。WSL以外では未対応"""
+    if not is_wsl():
+        raise RuntimeError(f"to_windows_path はWSL環境でのみ使用できます: {wsl_path}")
     result = subprocess.run(
         ["wslpath", "-w", wsl_path],
         capture_output=True,

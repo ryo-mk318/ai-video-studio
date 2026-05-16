@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<title>AI Twitch Cast - Broadcast</title>
+<title>AI Video Studio - Preview</title>
 <link rel="stylesheet" href="/static/css/broadcast.css">
 </head>
 <body>
@@ -20,9 +20,6 @@
 <!-- 背景画像（APIから選択済み背景を取得、なければデフォルト） -->
 <img id="background" src="/resources/images/background.png" alt="">
 
-<!-- キャプチャレイヤーコンテナ -->
-<div id="capture-container"></div>
-
 <!-- カスタムテキストコンテナ -->
 <div id="custom-text-container"></div>
 
@@ -36,7 +33,6 @@
   <!-- 先生アバター（右側、従来位置） -->
   <div id="avatar-area-1" data-editable="avatar1">
     <canvas id="avatar-canvas-1"></canvas>
-    <img id="avatar-stream" style="display:none;" alt="">
   </div>
 
   <!-- 字幕（メイン） -->
@@ -77,7 +73,7 @@
 </div>
 
 
-<!-- 音声はすべてC#アプリが再生（ブラウザでは再生しない） -->
+<!-- 音声はブラウザフォールバック再生を使用 -->
 
 <!-- Three.js + three-vrm -->
 <script type="importmap">
@@ -98,14 +94,13 @@
 <!-- broadcast モジュール（読み込み順序重要） -->
 <script src="/static/js/broadcast/globals.js"></script>
 <script src="/static/js/broadcast/style-utils.js"></script>
-<script src="/static/js/broadcast/panels.js"></script>
+<script src="/static/js/broadcast/panels.js?v=2"></script>
 <script src="/static/js/broadcast/lesson.js"></script>
-<script src="/static/js/broadcast/capture.js"></script>
 <script src="/static/js/broadcast/custom-text.js"></script>
 <script src="/static/js/broadcast/child-panel.js"></script>
-<script src="/static/js/broadcast/settings.js"></script>
+<script src="/static/js/broadcast/settings.js?v=2"></script>
 <script src="/static/js/broadcast/settings-panel.js"></script>
-<script src="/static/js/broadcast/edit-mode.js"></script>
+<script src="/static/js/broadcast/edit-mode.js?v=2"></script>
 <script src="/static/js/broadcast/websocket.js"></script>
 <script src="/static/js/broadcast/init.js"></script>
 

@@ -65,7 +65,7 @@ while [ ! -f "$STOP_FILE" ]; do
     echo $PID > "$PID_FILE"
     echo "サーバー起動 (PID: $PID) — ログ: tail -f server.log"
     # バックグラウンドでログをターミナルに流す（uvicorn終了時に自動停止）
-    tail -f server.log --pid=$PID &
+    tail -f server.log &
     TAIL_PID=$!
     wait $PID
     EXIT_CODE=$?

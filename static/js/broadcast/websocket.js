@@ -5,6 +5,37 @@ function getAvatar(avatarId) {
   return window.avatarInstances?.[avatarId];
 }
 
+function playPreviewAudio(data) {
+  try {
+    if (!data?.data) return;
+    if (_previewAudio) {
+      _previewAudio.pause();
+      _previewAudio = null;
+    }
+    if (_previewAudioUrl) {
+      URL.revokeObjectURL(_previewAudioUrl);
+      _previewAudioUrl = null;
+    }
+    const mime = data.mime || 'audio/wav';
+    const bytes = Uint8Array.from(atob(data.data), c => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: mime });
+    _previewAudioUrl = URL.createObjectURL(blob);
+    const audio = new Audio(_previewAudioUrl);
+    audio.volume = data.volume != null ? data.volume : Math.min(1, (volumes.master || 1) * (volumes.tts || 1));
+    _previewAudio = audio;
+    audio.onended = () => {
+      if (_previewAudioUrl) {
+        URL.revokeObjectURL(_previewAudioUrl);
+        _previewAudioUrl = null;
+      }
+      _previewAudio = null;
+    };
+    audio.play().catch(err => console.warn('[preview-audio] play failed:', err));
+  } catch (err) {
+    console.warn('[preview-audio] decode failed:', err);
+  }
+}
+
 function connectWS() {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${protocol}//${location.host}/ws/broadcast`);
@@ -17,8 +48,7 @@ function connectWS() {
       // オーバーレイイベント
       case 'comment':
         _pendingSubtitle = data;
-        if (!_isStreaming) { showSubtitle(data); }
-        // 配信時は lipsync と同時に遅延表示（下の lipsync case で処理）
+        showSubtitle(data);
         // C#パネルにコメント転送
         if (window.chrome?.webview) {
           window.chrome.webview.postMessage({ _comment: data });
@@ -61,13 +91,10 @@ function connectWS() {
         setTimeout(() => location.reload(), 500);
         return;
 
-      // 配信状態（リップシンク遅延切替用）
-      case 'stream_status':
-        _isStreaming = !!data.streaming;
-        console.log('[Sync] streaming:', _isStreaming);
+      // C#未接続時のみ、ブラウザで音声フォールバック再生する
+      case 'play_audio':
+        playPreviewAudio(data);
         break;
-
-      // 音声はすべてC#アプリが再生（play_audio / bgm_play / bgm_stop はブラウザ不使用）
 
       // 音量制御（C#アプリに転送）
       case 'volume':
@@ -88,7 +115,7 @@ function connectWS() {
       case 'lipsync': {
         const avatar = getAvatar(data.avatar_id);
         if (avatar && data.frames) {
-          const delay = _isStreaming ? _lipsyncDelay : 0;
+          const delay = _lipsyncDelay;
           avatar.setLipsync(data.frames);
           clearTimeout(_syncTimer);
           if (delay > 0) {
@@ -125,28 +152,9 @@ function connectWS() {
         break;
       }
 
-      // アバターストリーム（MJPEG fallback）
-      case 'avatar_stream':
-        setAvatarStream(data.url);
-        break;
-      case 'avatar_stop':
-        stopAvatarStream();
-        break;
-
       // TODO更新（WebSocket push）
       case 'todo_update':
         renderTodoItems(data.items || []);
-        break;
-
-      // ウィンドウキャプチャ
-      case 'capture_add':
-        addCaptureLayer(data.id, data.stream_url, data.label, data.layout);
-        break;
-      case 'capture_remove':
-        removeCaptureLayer(data.id);
-        break;
-      case 'capture_layout':
-        updateCaptureLayout(data.id, data.layout);
         break;
 
       // カスタムテキスト

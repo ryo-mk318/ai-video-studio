@@ -34,8 +34,7 @@ _loadCommonSchema().then(() => {
     const body = document.querySelector(`[data-section="${panelId}"] .panel-body`);
     if (body) injectChildPanelSection(body, panelId);
   });
-  // キャプチャ・カスタムテキスト・背景をロード（パネル生成+共通コントロール注入）
-  captureRefreshSources();
+  // カスタムテキスト・背景をロード（動画画面用パネル生成+共通コントロール注入）
   loadCustomTexts();
   loadCategoryFiles('background');
   // VRMファイルはキャラクタータブで管理（_loadCharVrmFiles）
@@ -51,7 +50,6 @@ _loadCommonSchema().then(() => {
   refreshStatus();
 });
 setInterval(refreshStatus, 30000);
-setInterval(captureRefreshSources, 30000);
 setInterval(syncBgmVolumes, 30000);
 
 // --- WebSocket接続（プレビュー→WebUIリアルタイム同期） ---

@@ -1,8 +1,20 @@
 // broadcast.html 初期化
 
 async function init() {
+  if (_isRecordingMode) {
+    document.body.classList.add('recording-mode');
+    if (todoPanelEl) todoPanelEl.style.display = 'none';
+    if (customTextContainer) customTextContainer.style.display = 'none';
+  }
+
   // 背景画像（APIから選択済み背景を取得）
   try {
+    const bgEl = document.getElementById('background');
+    if (bgEl) {
+      bgEl.onerror = () => {
+        bgEl.style.display = 'none';
+      };
+    }
     const res = await fetch('/api/files/background/list');
     const data = await res.json();
     if (data.ok && data.active) {
@@ -31,30 +43,6 @@ async function init() {
     console.log('音量設定読み込みスキップ:', e.message);
   }
 
-  // 配信状態を取得（リップシンク遅延切替用）
-  try {
-    const res = await fetch('/api/broadcast/status');
-    const st = await res.json();
-    _isStreaming = !!st.streaming;
-    console.log('[Sync] init streaming:', _isStreaming);
-  } catch (e) {}
-
-  // アバターストリーム復元
-  try {
-    const res = await fetch('/api/broadcast/avatar');
-    const av = await res.json();
-    if (av.url) setAvatarStream(av.url);
-  } catch (e) {}
-
-  // キャプチャソース読み込み
-  try {
-    const res = await fetch('/api/capture/sources');
-    const sources = await res.json();
-    for (const s of sources) {
-      addCaptureLayer(s.id, s.stream_url, s.label || s.name || s.id, s.layout);
-    }
-  } catch (e) { console.log('キャプチャ読み込みスキップ:', e.message); }
-
   // カスタムテキスト読み込み
   try {
     const res = await fetch('/api/overlay/custom-texts');
@@ -72,8 +60,6 @@ async function init() {
         const numId = parseInt(bi.id.split(':')[1]);
         const el = customTextLayers[numId];
         if (el) applyCommonStyle(el, bi);
-      } else if (bi.type === 'capture' && bi.id.startsWith('capture:')) {
-        // captureはIDがセッション固有のためwindow_name経由では適用困難→スキップ
       }
       // 子パネルの読み込み
       if (bi.children) {

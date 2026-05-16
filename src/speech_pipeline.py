@@ -267,19 +267,17 @@ class SpeechPipeline:
     async def send_tts_to_native_app(self, wav_path):
         """TTS WAVをC#アプリに送信する。C#側で配信中→FFmpegパイプ、非配信→ローカル再生。"""
         t0 = time.monotonic()
+        from scripts.routes.stream_control import _get_volume
+        master = _get_volume("master")
+        tts_vol = _get_volume("tts")
+        volume = min(1.0, tts_vol * tts_vol) * (master * master)
         try:
-            from scripts.routes.stream_control import _get_volume
             from scripts.services.capture_client import ws_request
 
             wav_data = wav_path.read_bytes()
             t1 = time.monotonic()
             wav_b64 = base64.b64encode(wav_data).decode("ascii")
             t2 = time.monotonic()
-
-            # ブラウザと同じ知覚的音量計算: min(1.0, tts²) × master²
-            master = _get_volume("master")
-            tts_vol = _get_volume("tts")
-            volume = min(1.0, tts_vol * tts_vol) * (master * master)
 
             result = await ws_request("tts_audio", timeout=10.0, data=wav_b64, volume=volume)
             t3 = time.monotonic()
@@ -308,8 +306,26 @@ class SpeechPipeline:
                 except Exception as e2:
                     elapsed = (time.monotonic() - t0) * 1000
                     logger.warning("[tts] C#アプリへのTTS送信失敗(リトライ後) (%.0fms): %s", elapsed, e2)
+                    await self._fallback_play_audio_in_browser(wav_path, volume)
                     return
             logger.warning("[tts] C#アプリへのTTS送信失敗 (%.0fms): %s", elapsed, e)
+            await self._fallback_play_audio_in_browser(wav_path, volume)
+
+    async def _fallback_play_audio_in_browser(self, wav_path, volume):
+        """C#アプリ未接続時のブラウザ音声再生フォールバック。"""
+        if not self._on_overlay:
+            return
+        try:
+            wav_b64 = base64.b64encode(wav_path.read_bytes()).decode("ascii")
+            await self._on_overlay({
+                "type": "play_audio",
+                "mime": "audio/wav",
+                "data": wav_b64,
+                "volume": volume,
+            })
+            logger.info("[tts] ブラウザフォールバック再生を送信")
+        except Exception as e:
+            logger.warning("[tts] ブラウザフォールバック再生失敗: %s", e)
 
     async def speak_batch(self, entries: list[dict]) -> None:
         """複数エントリを一括送信してC#側キューで順次再生する（チェーン再生）。

@@ -66,6 +66,14 @@ function applySettings(s) {
     applyCommonStyle(avatarArea1, s.avatar1);
     if (s.avatar1.width != null) avatarArea1.style.width = s.avatar1.width + '%';
     if (s.avatar1.height != null) avatarArea1.style.height = s.avatar1.height + '%';
+    if (_isRecordingMode) {
+      avatarArea1.style.background = 'transparent';
+      avatarArea1.style.border = 'none';
+      avatarArea1.style.boxShadow = 'none';
+      avatarArea1.style.backdropFilter = 'none';
+      avatarArea1.style.webkitBackdropFilter = 'none';
+      avatarArea1.style.padding = '0';
+    }
     if (s.avatar1.bodyAngle != null) {
       window.avatarInstances?.['teacher']?.setBodyAngle(s.avatar1.bodyAngle);
     }
@@ -81,6 +89,14 @@ function applySettings(s) {
     applyCommonStyle(avatarArea2, s.avatar2);
     if (s.avatar2.width != null) avatarArea2.style.width = s.avatar2.width + '%';
     if (s.avatar2.height != null) avatarArea2.style.height = s.avatar2.height + '%';
+    if (_isRecordingMode) {
+      avatarArea2.style.background = 'transparent';
+      avatarArea2.style.border = 'none';
+      avatarArea2.style.boxShadow = 'none';
+      avatarArea2.style.backdropFilter = 'none';
+      avatarArea2.style.webkitBackdropFilter = 'none';
+      avatarArea2.style.padding = '0';
+    }
     if (s.avatar2.bodyAngle != null) {
       window.avatarInstances?.['student']?.setBodyAngle(s.avatar2.bodyAngle);
     }

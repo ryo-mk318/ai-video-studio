@@ -486,7 +486,11 @@ async def capture_stream_start(body: StreamStartRequest):
         )
 
     web_port = os.environ.get("WEB_PORT", "8080")
-    server_url = f"http://{get_windows_host_ip()}:{web_port}"
+    try:
+        host = get_windows_host_ip()
+    except Exception:
+        host = "localhost"
+    server_url = f"http://{host}:{web_port}"
 
     try:
         result = await ws_request(
