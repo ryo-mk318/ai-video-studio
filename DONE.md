@@ -1,5 +1,18 @@
 # DONE
 
+## 授業動画スタジオ化 フェーズ1c: UI・JS整理 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+
+管理画面の死んだタブ markup と未使用 admin JS を削除。
+
+- [x] `static/index.html` の死んだタブ markup（tab-db/tab-docs/tab-chat/tab-todo/tab-debug）を完全削除
+- [x] 未使用 admin JS 削除: `chat.js`, `db.js`, `debug.js`, `docs.js`, `recordings.js`, `todo.js`
+- [x] `sound.js` の dead test 関数（`ttsTest`/`emotionTest`/`ttsTestMulti`）削除
+- [x] `utils.js` `switchTab` から死んだタブ分岐（chat/docs/db/todo/debug）削除
+- [x] `init.js` から死んだ URL hash 初期化（chat/docs）と WebSocket `prependChatMessage` 呼び出し削除
+
+### 影響範囲・回帰確認
+- `pytest -m "not slow"`: **949 passed、4 failed（test_wsl_path: Mac環境依存、pre-existing）**
+
 ## 授業動画スタジオ化 フェーズ1b: 配信substrate分離リファクタ → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
 配信専用コンポーネント（C#通信・Twitch・Git監視・コメント読み上げ）をすべて切除し、授業動画生成スタジオとしての純粋な骨格を確立。
