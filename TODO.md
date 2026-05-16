@@ -3,9 +3,7 @@
 ## 授業動画スタジオ化リファクタリング → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 - [x] フェーズ1a: 配信コード安全削除（完了）
 - [x] フェーズ1b: 配信substrateの分離リファクタ（完了）
-- [x] フェーズ1c-1: UI・JS整理（完了）
-- [ ] フェーズ1c-2: ドキュメント整理
-  - [ ] `CLAUDE.md`/`README.md` を動画生成プロジェクトとして書き直し、`docs/` の配信関連整理
+- [x] フェーズ1c: UI・ドキュメント整理（完了）
 - [ ] フェーズ2: アプリ内ワンクリック スクリプト生成（`src/lesson_generator/generator.py` + `POST /api/lessons/{id}/generate`）
 - [ ] フェーズ3: ワークフロー中心UIへの再構成（画面モック相談後に着手）
 

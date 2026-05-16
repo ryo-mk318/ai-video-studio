@@ -1,14 +1,18 @@
 # DONE
 
-## 授業動画スタジオ化 フェーズ1c: UI・JS整理 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+## 授業動画スタジオ化 フェーズ1c: UI・ドキュメント整理 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
-管理画面の死んだタブ markup と未使用 admin JS を削除。
+管理画面の死んだタブ・JS 削除と、プロジェクト全体のドキュメントを動画スタジオ向けに書き直し。
 
 - [x] `static/index.html` の死んだタブ markup（tab-db/tab-docs/tab-chat/tab-todo/tab-debug）を完全削除
 - [x] 未使用 admin JS 削除: `chat.js`, `db.js`, `debug.js`, `docs.js`, `recordings.js`, `todo.js`
-- [x] `sound.js` の dead test 関数（`ttsTest`/`emotionTest`/`ttsTestMulti`）削除
-- [x] `utils.js` `switchTab` から死んだタブ分岐（chat/docs/db/todo/debug）削除
-- [x] `init.js` から死んだ URL hash 初期化（chat/docs）と WebSocket `prependChatMessage` 呼び出し削除
+- [x] `sound.js`/`utils.js`/`init.js` の dead 関数・分岐削除
+- [x] `CLAUDE.md` を動画スタジオプロジェクトとして全面更新（Twitch/C#/作業実況/クロップ手順削除）
+- [x] `docs/index.md` を動画スタジオ向けに書き直し
+- [x] `docs/window-capture.md`・`docs/webui-design-proposal.md` 削除（C#/OBS専用内容）
+- [x] `docs/speech-generation-flow.md` からコメント応答/イベント応答/C#送信 を削除
+- [x] `docs/character-prompt.md` から Twitch Chat/視聴者メモ/配信状態 を削除
+- [x] `docs/versioning.md` から ちょび/post-commit hook 記述を削除
 
 ### 影響範囲・回帰確認
 - `pytest -m "not slow"`: **949 passed、4 failed（test_wsl_path: Mac環境依存、pre-existing）**

@@ -38,14 +38,14 @@
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                    入力ソース                             │
-│  Twitchチャット ┃ 授業教材 ┃ Gitコミット ┃ API直接呼出    │
-└───────┬─────────┴────┬─────┴─────┬──────┴──────┬────────┘
-        ▼              ▼           ▼              ▼
-┌──────────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐
-│ コメント応答  │ │ 授業モード│ │イベント応答│ │ 直接発話  │
-│（雑談）      │ │          │ │          │ │          │
-└──────┬───────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘
-       ▼              ▼           ▼              ▼
+│          授業教材（画像/URL）┃ API直接呼出                │
+└───────────────────┬─────────┴──────┬────────────────────┘
+                    ▼                ▼
+             ┌──────────┐    ┌──────────┐
+             │ 授業モード│    │ 直接発話  │
+             │          │    │          │
+             └────┬─────┘    └────┬─────┘
+                  ▼               ▼
 ┌─────────────────────────────────────────────────────────┐
 │              テキスト生成（Gemini LLM）                    │
 │  キャラのペルソナ（system_prompt）でテキストを生成         │
@@ -61,7 +61,7 @@
                             ▼
 ┌─────────────────────────────────────────────────────────┐
 │              再生パイプライン（SpeechPipeline）            │
-│  C#アプリ送信 + 字幕 + リップシンク                       │
+│  ブラウザ（broadcast.html）再生 + 字幕 + リップシンク     │
 │  ※感情BlendShapeは呼び出し元で制御（パイプライン外）      │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -104,69 +104,7 @@
 
 ---
 
-### 1. コメント応答（雑談モード）
-
-最もキャラの個性が反映されるモード。
-
-```
-Twitchチャット受信
-  │
-  ▼
-comment_reader._respond()
-  │
-  ├─ シングルキャラ: generate_response()
-  │    system_prompt = build_system_prompt(
-  │      char,              ← キャラ設定dict全体
-  │      stream_context,    ← タイトル・TODO・授業情報
-  │      self_note,         ← 今日の記憶
-  │      persona,           ← 性格特徴
-  │    )
-  │    ※会話履歴（直近2時間10件）とユーザーメモは
-  │      generate_response()内で別途マルチターンに組み込み
-  │    → Gemini LLM → {speech, tts_text, emotion, translation, se}
-  │
-  └─ マルチキャラ: generate_multi_response()
-       system_prompt = build_multi_system_prompt(
-         teacher_char,           ← 先生キャラの全設定
-         student_char,           ← 生徒キャラの全設定
-         stream_context,         ← 配信情報
-         self_note, persona,     ← 先生のメモ・ペルソナ
-         student_self_note,      ← 生徒のメモ
-         student_persona,        ← 生徒のペルソナ
-       )
-       → Gemini LLM → [{speaker, speech, tts_text, emotion, translation, se}, ...]
-  │
-  ▼
-感情適用: apply_emotion(emotion, gesture=None, avatar_id, character_config)  ← パイプライン外
-  │       gestureが未指定の場合、EMOTION_GESTURESから自動マッピング
-  ▼
-各発話ごとに:
-  speech_pipeline.speak(
-    text,
-    voice    = char.tts_voice,
-    style    = char.tts_style,
-    subtitle = {author, trigger_text, result},
-    chat_result, post_to_chat,    ← チャット投稿用
-    tts_text = 言語タグ付きテキスト,
-    se       = SE情報dict,
-    avatar_id = "teacher"/"student",
-  )
-  │
-  ▼
-感情リセット: apply_emotion("neutral", avatar_id, character_config)
-```
-
-**キャラ個性の反映度: ★★★★★**
-
-- テキスト: キャラ自身のsystem_prompt + self_note + personaで生成
-- 声: キャラ固有のvoice/style
-- 表情: キャラのemotion_blendshapes
-
-ファイル: `src/comment_reader.py`（`_respond`）、`src/ai_responder.py`（`generate_response`、`generate_multi_response`）、`src/prompt_builder.py`（`build_system_prompt`、`build_multi_system_prompt`）
-
----
-
-### 2. 授業モード
+### 1. 授業モード
 
 Claude Codeで手動生成 → JSONインポート → TTS事前生成 → 授業再生 の流れで構成。
 
@@ -245,66 +183,29 @@ Claude Codeで手動生成 → JSONインポート → TTS事前生成 → 授�
 
 ---
 
-### 3. イベント応答
+### 2. 直接発話（API経由）
 
-Gitコミット通知、作業開始・停止など。
-
-```
-イベント発生（コミット検出 / API呼出）
-  │
-  ▼
-comment_reader.speak_event(event_type, detail, voice=None, style=None, avatar_id="teacher", multi=True)
-  │
-  ├─ シングル (multi=False もしくは生徒キャラなし):
-  │    generate_event_response(event_type, detail, last_event_responses)
-  │    system_prompt にキャラの system_prompt + emotions を含む
-  │    直前3件のイベント応答を含めて繰り返し防止
-  │    → {speech, tts_text, emotion, translation}
-  │
-  └─ マルチ (multi=True かつ生徒キャラあり):
-       generate_multi_event_response(event_type, detail, characters, last_event_responses)
-       先生と生徒の2〜3往復（配列は2〜4エントリ）
-       → [{speaker, speech, tts_text, emotion, translation}, ...]
-
-       全エントリの TTS を並列生成 → 全 WAV 揃ったら entries 組み立て
-       → DB 保存（バッチ送信前にまとめて）
-       → 最初のエントリの _post_to_chat を 2秒遅延バックグラウンドで発火
-       → speech_pipeline.speak_batch(entries)  ← C# キューに一括送信・順次再生
-       → finally で apply_emotion("neutral") + notify_overlay_end
-  │
-  ▼
-シングルのみ: apply_emotion(emotion) → speak(...) → apply_emotion("neutral")
-マルチは上記のとおり speak_batch が字幕・口パク・感情切替を C# Push 駆動で発火
-```
-
-**キャラ個性の反映度: ★★★★☆**
-
-- テキスト: キャラのsystem_promptで生成 ✓
-- 声: キャラ固有のvoice/style ✓
-- ただしself_note/personaは不使用（イベントは短い一言なので十分）
-
-ファイル: `src/comment_reader.py`（`speak_event`）、`src/ai_responder.py`（`generate_event_response`、`generate_multi_event_response`）
-
----
-
-### 4. 直接発話（API経由）
-
-`POST /api/avatar/speak` で外部から直接テキストを指定。内部的にはイベント応答と同じフローでAIテキスト生成も行われる。
+`POST /api/avatar/speak` で外部から直接テキストを指定してアバターに発話させる。
 
 ```
-APIリクエスト {event_type: "手動", detail: "配信の調子を報告して", voice: "Leda"（任意）}
+APIリクエスト {text: "こんにちは！", voice: "Leda"（任意）, style: "..."（任意）}
   │
   ▼
-state.reader.speak_event(event_type, detail, voice=voice)
-  │  ※speak_event()はAIでテキスト生成する（キャラのsystem_prompt使用）
-  │  ※detailは「何を話すか」の指示であり、そのまま読み上げるわけではない
+speech_pipeline.speak(
+  text,
+  voice    = char.tts_voice,  ← キャラ設定（パラメータで上書き可能）
+  style    = char.tts_style,
+  tts_text = 言語タグ付きテキスト,
+  avatar_id = "teacher"/"student",
+)
+  │
   ▼
-（以降はイベント応答と同じフロー）
+（TTS生成 → ブラウザ再生 → 字幕・リップシンク）
 ```
 
-**キャラ個性の反映度: ★★★★☆**
+**キャラ個性の反映度: ★★★☆☆**
 
-- テキスト: キャラのsystem_promptでAI生成 ✓（外部テキストは指示として使われる）
+- テキスト: 外部から直接指定（AI生成なし）
 - 声: キャラ固有のvoice/style ✓（voiceパラメータで上書き可能）
 
 ファイル: `scripts/routes/avatar.py`（`avatar_speak`）

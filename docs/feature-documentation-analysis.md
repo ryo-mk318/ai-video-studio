@@ -15,13 +15,13 @@
 
 ## speech-generation-flow.md が成功している理由
 
-- **複数ファイルにまたがる複雑なフロー**（lesson_generator → speech_pipeline → broadcast.html → C#アプリ）
+- **複数ファイルにまたがる複雑なフロー**（lesson_generator → speech_pipeline → broadcast.html）
 - コードだけでは全体像がつかめない
 - CLAUDE.mdに「変更前に必ず参照」の指示がある → 実際に効いている
 
 ## 「全機能にREADMEを作る」の問題点
 
-1. **大半の機能はコードを読めば十分** — `tts.py`、`db.py`、`twitch_chat.py`等は単一ファイルで完結しており、READMEが二重管理になるだけ
+1. **大半の機能はコードを読めば十分** — `tts.py`、`db.py`、`se_resolver.py`等は単一ファイルで完結しており、READMEが二重管理になるだけ
 2. **メモリファイルと役割が被る** — overlay.md、avatar.md、tts-audio.md等が既にある。これを「機能README」に移行するとメモリシステムとの二重管理が発生
 3. **メンテナンスコストが高い** — ドキュメントは腐る。コミットのたびに「全関連READMEを更新」を徹底するのは現実的に難しい
 4. **CLAUDE.mdの参照指示が増えすぎる** — 「この機能を触る前にX.mdを読め」が10個以上あると、Claude Codeの実効性が下がる

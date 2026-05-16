@@ -1,43 +1,31 @@
-# AI Twitch Cast
+# AI Video Studio
 
-AIを活用し、プログラムで全自動Twitch配信を行うプロジェクト。
+AIキャラクターのセリフ生成、TTS音声生成、字幕・アバター付きプレビュー、MP4書き出しを行うローカル動画生成アプリ。
 
-## プロジェクト概要
+## 主な機能
 
-OBS制御、Twitch API連携、画像生成・収集、テキスト生成、音声合成など、配信に必要な要素をすべてプログラムで生成・制御する。
-
-## 主要コンポーネント（予定）
-
-- **OBS制御** - OBS WebSocket経由でシーン切替・ソース操作を自動化
-- **Twitch API** - チャット読み取り・配信管理・視聴者インタラクション
-- **画像生成/収集** - AI画像生成やWebからの素材収集
-- **テキスト生成** - LLMによる台本・コメント・ナレーション生成
-- **音声合成** - TTS（Text-to-Speech）によるナレーション音声生成
+- **キャラクター設定** - 名前、プロンプト、ルール、感情、TTS voice/style、VRMをGUIで管理
+- **動画コンテンツ管理** - 授業動画・紹介動画のカテゴリ、セクション、台本、バージョンを管理
+- **TTS一括生成** - セクションごとの音声を事前生成してキャッシュ
+- **動画プレビュー** - `/broadcast` で字幕、教材テキスト、VRMアバター、口パクを確認
+- **MP4書き出し** - GUIの「MP4書き出し」から `exports/` に動画を生成
+- **画面デザイン** - 背景、アバター、字幕、教材パネル、カスタムテキストの配置を調整
+- **音素材管理** - BGM、SE、読み上げ音量を管理
 
 ## ドキュメント
-
-### OBS
-
-- [OBS自動制御でできること](obs-automation-guide.md)
-- [OBS Studio 機能調査](obs-research.md)
 
 ### アバター
 
 - [アバター表示・アニメーション調査](avatar-research.md)
 - [3Dモデル調査](3d-model-research.md)
-- [アバター変更ガイド](avatar-change-guide.md)
-- [VRM表示 実装プラン](vrm-implementation-plan.md)
 - [VRM変換 作業ログ](vrm-conversion-log.md)
 
-### Web UI
+### 音声・発話
 
-- [デザイン改善提案](webui-design-proposal.md)
-
-### 音声
-
+- [発話生成フロー](speech-generation-flow.md)
 - [ボイスサンプル比較](voice-samples.md)
 
-### 運用
+### 運用・設計
 
-- [コンソールコマンド](console-commands.md)
 - [リソース管理](resource-management.md)
+- [バージョニング規則](versioning.md)
