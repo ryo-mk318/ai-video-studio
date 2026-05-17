@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>AI Video Studio</title>
-<link rel="stylesheet" href="/static/css/index.css?v=6">
+<link rel="stylesheet" href="/static/css/index.css?v=7">
 <script src="/static/js/lib/console-forwarder.js"></script>
 <script src="/static/js/lib/api-client.js?v=4"></script>
 <script src="/static/js/lib/text-variables.js"></script>
@@ -27,11 +27,12 @@
 </div>
 
 <div class="tabs">
-  <div class="tab active" onclick="switchTab('character', this)">キャラクター</div>
-  <div class="tab" onclick="switchTab('layout', this)">画面デザイン</div>
-  <div class="tab" onclick="switchTab('sound', this)">サウンド</div>
-  <div class="tab" onclick="switchTab('convmode', this)">動画コンテンツ</div>
+  <div class="tab active" onclick="switchTab('convmode', this)">動画コンテンツ</div>
   <div class="tab" onclick="switchTab('videos', this)">書き出し動画</div>
+  <div class="tab-sep">設定</div>
+  <div class="tab tab-settings" onclick="switchTab('character', this)">キャラクター</div>
+  <div class="tab tab-settings" onclick="switchTab('layout', this)">画面デザイン</div>
+  <div class="tab tab-settings" onclick="switchTab('sound', this)">サウンド</div>
 </div>
 
 <div class="main">
@@ -128,7 +129,7 @@
   </div>
 
   <!-- ===== キャラクター ===== -->
-  <div class="tab-content active" id="tab-character">
+  <div class="tab-content" id="tab-character">
     <!-- キャラクター切替セレクタ（APIから動的生成） -->
     <div class="char-selector" id="char-selector">
       <span style="color:#9a88b5; font-size:0.8rem;">読み込み中...</span>
@@ -433,7 +434,7 @@
   </div>
 
   <!-- ===== 会話モード ===== -->
-  <div class="tab-content" id="tab-convmode">
+  <div class="tab-content active" id="tab-convmode">
     <!-- サブタブ -->
     <div class="char-subtabs">
       <div class="char-subtab active" onclick="switchConvSubtab('teacher', this)">授業動画</div>

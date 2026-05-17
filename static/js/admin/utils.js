@@ -1,6 +1,6 @@
 // 共通ユーティリティ（タブ切替・トースト・モーダル・API）
 let _volTimer = null;
-const TAB_NAMES = ['character', 'convmode', 'layout', 'sound', 'videos'];
+const TAB_NAMES = ['convmode', 'videos', 'character', 'layout', 'sound'];
 
 function switchCharSubtab(name, el) {
   document.querySelectorAll('.char-subtab').forEach(t => t.classList.remove('active'));

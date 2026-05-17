@@ -1,5 +1,17 @@
 # DONE
 
+## 授業動画スタジオ化 フェーズ3: ワークフロー中心UIへの再構成 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
+
+管理画面のタブ順を「ワークフロー優先」に再編し、初期タブを「動画コンテンツ」に変更。設定系タブを視覚的に分離。
+
+- [x] `static/index.html`: タブ順を「動画コンテンツ → 書き出し動画 | 設定: キャラクター・画面デザイン・サウンド」に変更、初期アクティブも「動画コンテンツ」に
+- [x] `static/js/admin/utils.js`: `TAB_NAMES` を新タブ順 `['convmode', 'videos', 'character', 'layout', 'sound']` に更新
+- [x] `static/css/index.css`: `.tab-sep`（区切り文字ラベル）と `.tab.tab-settings`（設定タブの小さめスタイル）を追加
+- [x] `static/js/admin/init.js`: URL ハッシュなし初期表示で `switchTab('convmode')` を呼ぶように修正 → `loadLessons()` が初回から動く
+
+### 影響範囲・回帰確認
+- `pytest -m "not slow"`: **957 passed、4 failed（test_wsl_path: Mac環境依存、pre-existing）**
+
 ## speech-generation-flow.md を動画スタジオ向けに全面更新
 
 配信コード削除（フェーズ1）と動画スタジオ化（フェーズ2）後の実装に合わせてドキュメントを刷新。

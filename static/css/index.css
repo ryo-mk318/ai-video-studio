@@ -88,6 +88,24 @@
   }
   .tab:hover { color: #2a1f40; }
   .tab.active { color: #7b1fa2; border-bottom-color: #7b1fa2; font-weight: 600; }
+  .tab-sep {
+    display: flex;
+    align-items: center;
+    padding: 0 8px 0 16px;
+    font-size: 0.68rem;
+    color: #b0a0c8;
+    letter-spacing: 0.04em;
+    user-select: none;
+    border-left: 1px solid #e0d4f5;
+    margin-left: 8px;
+  }
+  .tab.tab-settings {
+    font-size: 0.78rem;
+    padding: 10px 12px;
+    color: #9a88b5;
+  }
+  .tab.tab-settings:hover { color: #2a1f40; }
+  .tab.tab-settings.active { color: #7b1fa2; border-bottom-color: #7b1fa2; font-weight: 600; }
 
   .main { padding: 20px 24px; }
   .tab-content { display: none; }

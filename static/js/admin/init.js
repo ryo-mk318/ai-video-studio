@@ -2,6 +2,7 @@
 
 const _initTab = location.hash.slice(1);
 if (TAB_NAMES.includes(_initTab)) switchTab(_initTab);
+else switchTab('convmode');
 
 // スキーマ取得後に共通コントロールを注入（スキーマAPIベース）
 _loadCommonSchema().then(() => {
