@@ -7,5 +7,4 @@
 - test_wsl_path(4): WSL2専用コードのためMacでは実行不可
 
 ## 授業モード
-- [ ] speech-generation-flow.md を最新実装に更新とフローチャートの追加 → [plans/speech-flow-doc-update.md](plans/speech-flow-doc-update.md)
 

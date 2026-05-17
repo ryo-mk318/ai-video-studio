@@ -1,5 +1,17 @@
 # DONE
 
+## speech-generation-flow.md を動画スタジオ向けに全面更新
+
+配信コード削除（フェーズ1）と動画スタジオ化（フェーズ2）後の実装に合わせてドキュメントを刷新。
+
+- 配信固有の記述を全削除（コメント応答/イベント応答/Claude Code実況/C#アプリ通信/チャット投稿）
+- 授業モードに in-app スクリプト生成（`lesson_generator/generator.py`）のフローを追加
+- TTS キャッシュパスを現行の `{lesson_id}/{lang}/{generator}/v{version}/` に更新
+- 共通再生パイプラインを現行実装（WebSocket ブラウザ再生のみ）に修正
+- Mermaid フローチャートを3箇所に追加（全体像・授業モード・共通パイプライン）
+- `mkdocs.yml` を更新: Mermaid 対応（custom_fences）、削除済みドキュメントを nav から除去、site 情報を ryo-mk318 に更新
+- `plans/speech-flow-doc-update.md` のステータスを「完了」に更新
+
 ## セクション単体の再生成ボタン追加
 
 Step 3（セクション確認・編集）の各セクションヘッダーに「↻ 再生成」ボタンを追加。
