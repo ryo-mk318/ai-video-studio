@@ -69,14 +69,14 @@ def delete_lesson(lesson_id):
 
 # --- lesson_sources ---
 
-def add_lesson_source(lesson_id, source_type, file_path="", url="", original_name=""):
+def add_lesson_source(lesson_id, source_type, file_path="", url="", original_name="", text_content=""):
     """教材ソースを追加する"""
     conn = get_connection()
     now = _now()
     cur = conn.execute(
-        "INSERT INTO lesson_sources (lesson_id, source_type, file_path, url, original_name, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (lesson_id, source_type, file_path, url, original_name, now),
+        "INSERT INTO lesson_sources (lesson_id, source_type, file_path, url, original_name, text_content, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (lesson_id, source_type, file_path, url, original_name, text_content, now),
     )
     conn.commit()
     return dict(conn.execute("SELECT * FROM lesson_sources WHERE id = ?", (cur.lastrowid,)).fetchone())

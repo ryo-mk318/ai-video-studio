@@ -21,6 +21,10 @@ class ExportRequest(BaseModel):
     version_number: int = 1
 
 
+class DeleteVideoRequest(BaseModel):
+    filename: str
+
+
 @router.post("/api/video/export/{lesson_id}")
 async def start_export(lesson_id: int, body: ExportRequest, background_tasks: BackgroundTasks, request: Request):
     """授業の動画書き出しをバックグラウンドで開始する"""
@@ -90,3 +94,30 @@ async def stream_video(filename: str):
     if not path.exists() or not path.name.endswith(".mp4"):
         raise HTTPException(status_code=404, detail="ファイルが見つかりません")
     return FileResponse(str(path), media_type="video/mp4")
+
+
+@router.delete("/api/video/{filename}")
+async def delete_video(filename: str):
+    """書き出し済みMP4を削除する"""
+    path = (EXPORT_DIR / filename).resolve()
+    export_dir = EXPORT_DIR.resolve()
+    if export_dir not in path.parents or path.suffix.lower() != ".mp4":
+        raise HTTPException(status_code=400, detail="削除できないファイルです")
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="ファイルが見つかりません")
+    path.unlink()
+    return {"ok": True, "filename": filename}
+
+
+@router.post("/api/video/delete")
+async def delete_video_post(body: DeleteVideoRequest):
+    """書き出し済みMP4をPOST経由で削除する"""
+    filename = body.filename or ""
+    path = (EXPORT_DIR / filename).resolve()
+    export_dir = EXPORT_DIR.resolve()
+    if export_dir not in path.parents or path.suffix.lower() != ".mp4":
+        raise HTTPException(status_code=400, detail="削除できないファイルです")
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="ファイルが見つかりません")
+    path.unlink()
+    return {"ok": True, "filename": filename}

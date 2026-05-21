@@ -16,7 +16,7 @@ let _subtitleZCounter = 20;
 
 // チャンクタイマー管理（アバターIDごと）
 const _chunkTimers = { teacher: [], student: [] };
-const SUBTITLE_CHUNK_MAX_LEN = 80;
+const SUBTITLE_CHUNK_MAX_LEN = 200;
 
 function clearChunkTimers(avatarId) {
   const key = avatarId === 'student' ? 'student' : 'teacher';
@@ -340,11 +340,13 @@ function showLessonProgress(sections, currentIndex, kind) {
   list.innerHTML = '';
   for (let i = 0; i < sections.length; i++) {
     const s = sections[i];
-    const icon = PROGRESS_ICONS[s.type] || '\u{1F4D6}';
+    const sectionType = s.section_type || s.type || '';
+    const sectionLabel = s.title || s.summary || '';
+    const icon = PROGRESS_ICONS[sectionType] || '\u{1F4D6}';
     const cls = i < currentIndex ? 'done' : i === currentIndex ? 'current' : '';
     const div = document.createElement('div');
     div.className = 'lesson-progress-item ' + cls;
-    div.innerHTML = `<span class="lp-icon">${icon}</span> ${_escHtml(s.summary)}`;
+    div.innerHTML = `<span class="lp-icon">${icon}</span> ${_escHtml(sectionLabel)}`;
     if (itemFs) div.style.fontSize = itemFs + 'vw';
     list.appendChild(div);
   }

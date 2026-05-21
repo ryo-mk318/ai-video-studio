@@ -328,6 +328,21 @@ class SectionImport(BaseModel):
     plan_summary: str | None = None
 
 
+@router.get("/api/lessons/status")
+async def get_lesson_status():
+    """現在の授業再生ステータス（動画書き出しモードでは常にidle）"""
+    return {"ok": True, "status": {
+        "state": "idle",
+        "lesson_id": None,
+        "lang": "ja",
+        "generator": "gemini",
+        "version_number": 1,
+        "current_index": 0,
+        "total_sections": 0,
+        "kind": "lesson",
+    }}
+
+
 @router.get("/api/lessons")
 async def list_lessons(kind: str = ""):
     """全コンテンツ一覧（kind 指定で絞り込み: 'lesson' / 'topic_video'）"""
@@ -876,6 +891,8 @@ async def extract_lesson_text(lesson_id: int):
                     texts.append(t)
             except Exception as e:
                 logger.warning("画像テキスト抽出失敗 (%s): %s", src["file_path"], e)
+        elif src["source_type"] == "text" and src.get("text_content"):
+            texts.append(src["text_content"])
 
     extracted = "\n\n---\n\n".join(texts) if texts else ""
 
@@ -895,6 +912,29 @@ async def extract_lesson_text(lesson_id: int):
     logger.info("テキスト抽出完了: lesson=%d, %d件, %d文字, main_content=%d件",
                 lesson_id, len(texts), len(extracted), len(main_content))
     return {"ok": True, "extracted_text": extracted, "main_content": main_content}
+
+
+class AddTextSourceBody(BaseModel):
+    text: str
+    label: str = "テキスト"
+
+
+@router.post("/api/lessons/{lesson_id}/add-text-source")
+async def add_text_source(lesson_id: int, body: AddTextSourceBody):
+    """テキストをソースとして追加し、extracted_text にも即時反映する"""
+    lesson = db.get_lesson(lesson_id)
+    if not lesson:
+        return {"ok": False, "error": "コンテンツが見つかりません"}
+    source = db.add_lesson_source(
+        lesson_id, source_type="text",
+        original_name=body.label,
+        text_content=body.text,
+    )
+    existing = lesson.get("extracted_text", "")
+    combined = (existing + "\n\n---\n\n" + body.text).strip() if existing else body.text
+    db.update_lesson(lesson_id, extracted_text=combined)
+    logger.info("テキストソース追加: lesson_id=%d label=%s len=%d", lesson_id, body.label, len(body.text))
+    return {"ok": True, "source": source}
 
 
 @router.post("/api/lessons/{lesson_id}/add-url")

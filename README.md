@@ -35,7 +35,7 @@ cp .env.example .env
 
 ```env
 WEB_PORT=8080
-GEMINI_API_KEY=xxx
+GEMINI_API_KEY=your_api_key_here
 TTS_VOICE=Aoede
 ```
 

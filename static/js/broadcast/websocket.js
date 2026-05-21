@@ -187,6 +187,7 @@ function connectWS() {
 
       // 授業ステータス（パネル表示切替 + タイトル + 進捗パネル更新）
       case 'lesson_status':
+        console.log('[WS] lesson_status received: state=' + data.state + ' name=' + data.lesson_name + ' sections=' + (data.sections ? data.sections.length : 'none'));
         if (data.state === 'running' || data.state === 'paused') {
           const kind = data.kind || 'lesson';
           setLessonMode(true);
@@ -197,6 +198,7 @@ function connectWS() {
             reshowLessonTitleIfHasContent();
           }
           if (data.sections) {
+            console.log('[WS] showLessonProgress: ' + data.sections.length + ' sections');
             showLessonProgress(data.sections, data.current_index, kind);
           } else {
             updateLessonProgress(data.current_index);

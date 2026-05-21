@@ -273,6 +273,7 @@ async function buildLessonItem(lessonId) {
   if (sources.length) {
     const imageSrcs = sources.filter(s => s.source_type === 'image' && s.file_path);
     const urlSrcs = sources.filter(s => s.source_type === 'url');
+    const textSrcs = sources.filter(s => s.source_type === 'text');
     if (imageSrcs.length) {
       srcInfo = '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">';
       for (const s of imageSrcs) {
@@ -285,18 +286,26 @@ async function buildLessonItem(lessonId) {
     if (urlSrcs.length) {
       srcInfo += `<div style="margin-bottom:8px; font-size:0.8rem; color:#1565c0;" title="${esc(urlSrcs[0].url)}">${esc(urlSrcs[0].url)}</div>`;
     }
+    if (textSrcs.length) {
+      for (const ts of textSrcs) {
+        const preview = (ts.text_content || ts.original_name || 'テキスト').slice(0, 60);
+        srcInfo += `<div style="margin-bottom:6px; padding:4px 8px; background:#e8f5e9; border-left:3px solid #66bb6a; border-radius:3px; font-size:0.75rem; color:#2e7d32;">📝 ${esc(ts.original_name || 'テキスト')}: <span style="color:#555;">${esc(preview)}${(ts.text_content || '').length > 60 ? '…' : ''}</span></div>`;
+      }
+    }
   }
 
   const btnLabel = hasSources ? 'ソース変更' : 'ソース追加';
   let step1Html = `<div class="lesson-step-title">ソース追加${sources.length ? ' (' + sources.length + '件)' : ''}</div>`
     + srcInfo
-    + `<div style="display:flex; gap:8px; align-items:center;">
+    + `<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
         <button onclick="addLessonSource(${lessonId})" style="padding:5px 14px; background:#7b1fa2; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">${btnLabel}</button>
+        <button onclick="addTextSource(${lessonId})" style="padding:5px 14px; background:#2e7d32; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">📝 テキスト追加</button>
         <span class="lesson-upload-status"></span>
       </div>`;
 
+  const hasTextSources = sources.some(s => s.source_type === 'text');
   if (!hasSources) {
-    step1Html += `<div style="margin-top:8px; padding:6px 10px; background:#f3e5f5; border-radius:4px; font-size:0.78rem; color:#6a1b9a;">→ 「ソース追加」から教材画像をアップロードしてください</div>`;
+    step1Html += `<div style="margin-top:8px; padding:6px 10px; background:#f3e5f5; border-radius:4px; font-size:0.78rem; color:#6a1b9a;">→ 「ソース追加」で教材画像・URLを、「テキスト追加」で文章を追加できます</div>`;
   } else if (hasImageSources) {
     step1Html += `<div style="margin-top:10px; display:flex; align-items:center; gap:8px;">
       <button onclick="extractLessonText(${lessonId})" class="btn-extract" style="padding:5px 14px; background:#1565c0; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.8rem;">${hasExtractedText ? 'テキスト再抽出' : 'テキスト抽出'}</button>
@@ -307,6 +316,8 @@ async function buildLessonItem(lessonId) {
       step1Html += `<span style="color:#2e7d32; font-size:0.78rem;">✅ 抽出済み → Step 2でスクリプト生成</span>`;
     }
     step1Html += `</div>`;
+  } else if (hasTextSources && hasExtractedText) {
+    step1Html += `<div style="margin-top:8px; padding:4px 8px; background:#e8f5e9; border-radius:4px; font-size:0.78rem; color:#2e7d32;">✅ テキスト追加済み → Step 2でスクリプト生成できます</div>`;
   }
 
   // 抽出テキスト（Step 1 の中に折りたたみ表示）
@@ -455,6 +466,12 @@ async function buildLessonItem(lessonId) {
         ttsCacheMap[c.order_index] = c.parts;
       }
     }
+  }
+  if (hasSections) {
+    const _nextStepHint = document.createElement('div');
+    _nextStepHint.style.cssText = 'margin-bottom:10px; padding:8px 12px; background:#e8f5e9; border-left:4px solid #66bb6a; border-radius:4px; font-size:0.78rem; color:#2e7d32;';
+    _nextStepHint.innerHTML = '<strong>次にすること:</strong> セクション内の発話を確認・編集 → 右上の <strong>「TTS一括生成」</strong> で音声を生成 → <strong>「動画書き出し」</strong> でMP4を出力<div style="margin-top:4px; font-size:0.7rem; color:#555;">※ 発話カードが空の場合は「発話テキストから会話に変換」ボタンを使ってください</div>';
+    step3Body.appendChild(_nextStepHint);
   }
   const secContainer = document.createElement('div');
   renderSectionsInto(secContainer, sections, lessonId, ttsCacheMap, {teacher: teacherChar, student: studentChar}, plans[lang], currentVersion, lang, generator);
@@ -730,6 +747,31 @@ function _hideSpinner(el) {
   el.innerHTML = '';
 }
 
+async function addTextSource(lessonId) {
+  const text = await showModal('教材テキストを貼り付けてください（教科書・問題文・説明文など）', {
+    title: 'テキストソース追加',
+    textarea: true,
+    okLabel: '追加',
+  });
+  if (!text || !text.trim()) return;
+  const label = await showModal('このテキストの名前を入力してください（省略可）', {
+    title: 'テキスト名',
+    input: 'テキスト',
+    okLabel: '追加',
+  });
+  const res = await api('POST', `/api/lessons/${lessonId}/add-text-source`, {
+    text: text.trim(),
+    label: label || 'テキスト',
+  });
+  if (res && res.ok) {
+    showToast('テキストを追加しました');
+    _openLessonIds.add(lessonId);
+    await loadLessons();
+  } else {
+    showToast('追加失敗: ' + (res && res.error ? res.error : '不明'), 'error');
+  }
+}
+
 async function addLessonSource(lessonId) {
   const choice = await showModal('ソースの種類を選択してください', {
     title: 'ソース追加',
@@ -1000,7 +1042,23 @@ function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo
     }
 
     if (_dlgs.length > 0) {
-      html += `<div style="margin-bottom:6px; padding:6px 8px; background:#f0ecf5; border-radius:4px; border:1px solid #e0d4f0;">`;
+      const _tCnt = _dlgs.filter(d => d.speaker === 'teacher').length;
+      const _sCnt = _dlgs.filter(d => d.speaker === 'student' || d.speaker !== 'teacher').length;
+      const _allEmpty = _dlgs.every(d => !d.content && !d.tts_text);
+      if (_allEmpty && s.tts_text) {
+        html += `<div style="margin-bottom:8px; padding:8px 12px; background:#fff8e1; border:1px solid #ffe082; border-radius:6px; font-size:0.75rem; color:#e65100;">
+          <strong>⚠ 発話カードが空です。</strong> スクリプト生成後は「発話テキストから会話に変換」で先生・生徒のセリフを自動分割できます。
+          <div style="margin-top:6px;">
+            <button onclick="convertContentToDialogues(${lessonId}, ${s.id})" style="padding:4px 14px; background:#e65100; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.75rem; font-weight:700;">発話テキストから会話に変換</button>
+          </div>
+        </div>`;
+      }
+      html += `<div style="display:flex; gap:4px; margin-bottom:6px; flex-wrap:wrap;">
+        <button class="dlg-tab-btn dlg-tab-active" onclick="filterDlgTab(${s.id}, 'all', this)" style="padding:2px 8px; background:#7b1fa2; color:#fff; border:none; border-radius:10px; cursor:pointer; font-size:0.65rem;">全て (${_dlgs.length})</button>
+        <button class="dlg-tab-btn" onclick="filterDlgTab(${s.id}, 'teacher', this)" style="padding:2px 8px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9; border-radius:10px; cursor:pointer; font-size:0.65rem;">\u{1F393} 先生 (${_tCnt})</button>
+        <button class="dlg-tab-btn" onclick="filterDlgTab(${s.id}, 'student', this)" style="padding:2px 8px; background:#fff3e0; color:#e65100; border:1px solid #ffcc80; border-radius:10px; cursor:pointer; font-size:0.65rem;">\u{1F64B} 生徒 (${_sCnt})</button>
+      </div>`;
+      html += `<div id="dlg-list-${s.id}" style="margin-bottom:6px; padding:6px 8px; background:#f0ecf5; border-radius:4px; border:1px solid #e0d4f0;">`;
       for (let di = 0; di < _dlgs.length; di++) {
         const dlg = _dlgs[di];
         const isT = dlg.speaker === 'teacher';
@@ -1047,47 +1105,43 @@ function renderSectionsInto(container, sections, lessonId, ttsCacheMap, charInfo
             </div>
           </details>`;
         }
-        const editHtml = `<details style="margin-top:4px;">
-          <summary style="cursor:pointer; color:#5e35b1; font-size:0.62rem;">✏ 編集</summary>
-          <div style="padding:4px 8px; background:#fff; border:1px solid #d0c0e8; border-radius:4px; margin-top:3px;">
-            <div style="display:flex; gap:6px; margin-top:2px; align-items:flex-start;">
-              <span style="font-size:0.65rem; color:#6a5590; min-width:60px; padding-top:4px;">content:</span>
-              <textarea rows="2" style="flex:1; padding:4px 6px; background:#fff; color:#2a1f40; border:1px solid #d0c0e8; border-radius:3px; font-size:0.7rem; resize:vertical;"
-                onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'content', this.value)">${esc(dlg.content || '')}</textarea>
-            </div>
-            <div style="display:flex; gap:6px; margin-top:4px; align-items:flex-start;">
-              <span style="font-size:0.65rem; color:#6a5590; min-width:60px; padding-top:4px;">tts_text:</span>
-              <textarea rows="2" placeholder="空ならcontent扱い" style="flex:1; padding:4px 6px; background:#fff; color:#2a1f40; border:1px solid #d0c0e8; border-radius:3px; font-size:0.7rem; resize:vertical;"
-                onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'tts_text', this.value)">${esc(dlg.tts_text || '')}</textarea>
-            </div>
-            <div style="display:flex; gap:6px; margin-top:4px; align-items:center;">
-              <span style="font-size:0.65rem; color:#6a5590; min-width:60px;">emotion:</span>
-              <input type="text" value="${esc(dlg.emotion || '')}" style="flex:1; padding:2px 6px; background:#fff; color:#2a1f40; border:1px solid #d0c0e8; border-radius:3px; font-size:0.7rem;"
-                onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'emotion', this.value)">
-            </div>
-            <div style="font-size:0.58rem; color:#888; margin-top:4px;">⚠ content/tts_text を変更すると該当 dialogue の TTS キャッシュが削除され、再生成が必要になります。&lt;en&gt;...&lt;/en&gt; 等の言語タグはそのまま残してください。</div>
+        // 発話カード（インライン編集）
+        html += `<div data-dlg-speaker="${isT ? 'teacher' : 'student'}" style="margin-bottom:5px; padding:7px 10px; background:${bg}; border-left:4px solid ${bc}; border-radius:4px;">
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
+            <span style="font-weight:700; font-size:0.8rem; color:#333;">${spk}</span>
+            <input type="text" value="${esc(dlg.emotion || '')}" placeholder="emotion"
+              style="width:90px; padding:2px 5px; background:rgba(255,255,255,0.8); color:#7b1fa2; border:1px solid rgba(0,0,0,0.15); border-radius:3px; font-size:0.62rem;"
+              onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'emotion', this.value)">
+            <span style="font-size:0.6rem; color:#888;">\u{1F50A}${esc(voice)}</span>
+            ${dlgCacheHtml}
           </div>
-        </details>`;
-        html += `<div style="margin-bottom:3px; padding:4px 8px; background:${bg}; border-left:3px solid ${bc}; border-radius:3px; font-size:0.72rem;">
-          <span style="font-weight:600; color:#555;">${spk}</span>
-          <span style="font-size:0.65rem; color:#7b1fa2; margin-left:4px;">[${esc(dlg.emotion || '')}]</span>
-          <span style="font-size:0.6rem; color:#888; margin-left:6px;">\u{1F50A}${esc(voice)}</span>
-          ${dlgCacheHtml}
-          ${_dd ? `<div style="margin-top:3px; padding:3px 6px; background:rgba(106,27,154,0.06); border-left:2px solid #ce93d8; border-radius:2px; font-size:0.65rem;">
+          ${_dd ? `<div style="margin-bottom:4px; padding:3px 6px; background:rgba(106,27,154,0.06); border-left:2px solid #ce93d8; border-radius:2px; font-size:0.65rem;">
             <span style="color:#6a1b9a; font-weight:500;">\u{1F3AC} 監督:</span> <span style="color:#555;">${esc(_dd.direction || '')}</span>
             ${_dd.key_content ? `<div style="color:#6a1b9a; margin-top:1px;">key: ${esc(_dd.key_content)}</div>` : ''}
           </div>` : ''}
-          <div style="margin-top:2px; color:#2a1f40;">${esc(dlg.content || '')}</div>
-          ${dlg.tts_text && dlg.tts_text !== dlg.content ? `<div style="margin-top:3px; padding:3px 6px; background:rgba(21,101,192,0.06); border-left:2px solid #90caf9; border-radius:2px; font-size:0.65rem; color:#1565c0;">
-            <span style="font-weight:500;">\u{1F3A4} TTS:</span> <span style="color:#2a1f40;">${esc(dlg.tts_text)}</span>
-          </div>` : ''}
+          <textarea rows="2" style="width:100%; box-sizing:border-box; padding:5px 7px; background:rgba(255,255,255,0.88); color:#2a1f40; border:1px solid rgba(0,0,0,0.12); border-radius:3px; font-size:0.73rem; resize:vertical; font-family:inherit;"
+            onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'content', this.value)">${esc(dlg.content || dlg.tts_text || '')}</textarea>
+          ${dlg.tts_text && dlg.tts_text !== dlg.content && dlg.content ? `<details style="margin-top:3px;">
+            <summary style="cursor:pointer; color:#1565c0; font-size:0.6rem;">\u{1F3A4} TTS text (contentと異なる)</summary>
+            <textarea rows="2" style="width:100%; box-sizing:border-box; padding:3px 6px; background:rgba(240,248,255,0.95); color:#1565c0; border:1px solid #90caf9; border-radius:3px; font-size:0.68rem; resize:vertical; margin-top:3px; font-family:inherit;"
+              onchange="updateDialogueField(${lessonId}, ${s.id}, ${di}, 'tts_text', this.value)">${esc(dlg.tts_text || '')}</textarea>
+          </details>` : ''}
           ${genHtml}
-          ${editHtml}
+          <div style="font-size:0.55rem; color:#aaa; margin-top:3px; text-align:right;">⚠ 変更後はTTS再生成が必要。&lt;en&gt;...&lt;/en&gt; の言語タグはそのまま残してください。</div>
         </div>`;
       }
+      html += `<div style="display:flex; gap:4px; margin-top:6px;">
+        <button onclick="addDialogue(${lessonId}, ${s.id}, 'teacher')" style="padding:2px 10px; background:#1565c0; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.65rem;">＋ 先生</button>
+        <button onclick="addDialogue(${lessonId}, ${s.id}, 'student')" style="padding:2px 10px; background:#e65100; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.65rem;">＋ 生徒</button>
+      </div>`;
       html += `</div>`;
     } else {
       html += sectionField('発話', 'content', lessonId, s.id, s.content);
+      html += `<div style="display:flex; gap:4px; margin-top:4px; flex-wrap:wrap;">
+        <button onclick="addDialogue(${lessonId}, ${s.id}, 'teacher')" style="padding:2px 10px; background:#1565c0; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.65rem;">＋ 先生</button>
+        <button onclick="addDialogue(${lessonId}, ${s.id}, 'student')" style="padding:2px 10px; background:#e65100; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.65rem;">＋ 生徒</button>
+        <button onclick="convertContentToDialogues(${lessonId}, ${s.id})" style="padding:2px 10px; background:#5e35b1; color:#fff; border:none; border-radius:3px; cursor:pointer; font-size:0.65rem;">発話テキストから会話に変換</button>
+      </div>`;
     }
     html += sectionField('TTS', 'tts_text', lessonId, s.id, s.tts_text);
     html += sectionField('画面', 'display_text', lessonId, s.id, s.display_text);
@@ -1191,6 +1245,102 @@ async function updateDialogueField(lessonId, sectionId, dlgIndex, field, value) 
     }
   }
   showToast('発話を保存しました', 'success');
+}
+
+function filterDlgTab(sectionId, speaker, btn) {
+  const container = document.getElementById(`dlg-list-${sectionId}`);
+  if (!container) return;
+  container.querySelectorAll('[data-dlg-speaker]').forEach(el => {
+    el.style.display = (speaker === 'all' || el.dataset.dlgSpeaker === speaker) ? '' : 'none';
+  });
+  const tabsDiv = btn.parentElement;
+  tabsDiv.querySelectorAll('.dlg-tab-btn').forEach(b => {
+    b.style.background = '';
+    b.style.color = '';
+    b.style.border = '1px solid transparent';
+    b.classList.remove('dlg-tab-active');
+  });
+  btn.classList.add('dlg-tab-active');
+  if (speaker === 'all') {
+    btn.style.background = '#7b1fa2'; btn.style.color = '#fff'; btn.style.border = 'none';
+  } else if (speaker === 'teacher') {
+    btn.style.background = '#1565c0'; btn.style.color = '#fff'; btn.style.border = 'none';
+  } else {
+    btn.style.background = '#e65100'; btn.style.color = '#fff'; btn.style.border = 'none';
+  }
+}
+
+async function addDialogue(lessonId, sectionId, speaker) {
+  const cached = _sectionDialoguesCache.get(sectionId);
+  const newDlg = { speaker, character: speaker, content: '', text: '', tts_text: '', emotion: '' };
+  let payload;
+  if (cached) {
+    cached.dialogues.push(newDlg);
+    payload = cached.isV4 && cached.wrapper
+      ? { ...cached.wrapper, dialogues: cached.dialogues }
+      : cached.dialogues;
+  } else {
+    payload = [newDlg];
+  }
+  const res = await api('PUT', `/api/lessons/${lessonId}/sections/${sectionId}`, { dialogues: payload });
+  if (res && res.ok) {
+    _openLessonIds.add(lessonId);
+    await loadLessons();
+  } else {
+    showToast('追加失敗: ' + (res && res.error ? res.error : '不明'), 'error');
+  }
+}
+
+// 「発話」テキスト欄の 先生:/生徒: ラベルをパースして dialogue レコードに変換する
+async function convertContentToDialogues(lessonId, sectionId) {
+  const ok = await showConfirm('「発話」テキストを解析して発話カードに変換します。\n先生:/生徒: (または **先生：**/**生徒：**) で区切られた行を分割します。\n変換後はTTS再生成が必要です。続けますか？', { title: '会話に変換', okLabel: '変換する' });
+  if (!ok) return;
+
+  // 現在の content を取得（lesson全体から該当セクションを探す）
+  const lessonRes = await api('GET', `/api/lessons/${lessonId}`);
+  const sec = (lessonRes && lessonRes.sections || []).find(s => s.id === sectionId);
+  const rawText = (sec && (sec.content || sec.tts_text)) || '';
+  if (!rawText.trim()) {
+    showToast('発話テキストが空です', 'error');
+    return;
+  }
+
+  // 先生:/生徒: ラベルで分割
+  const labelRe = /^\s*(?:\*\*)?\s*(先生|生徒|teacher|student)\s*[:：]\s*(?:\*\*)?\s*(.+?)\s*$/i;
+  const dialogues = [];
+  let curSpeaker = null, curLines = [];
+
+  const flush = () => {
+    if (!curSpeaker || !curLines.length) return;
+    const text = curLines.filter(l => l.trim()).join('\n').trim();
+    if (text) {
+      const character = ['生徒', 'student'].includes(curSpeaker.toLowerCase()) ? 'student' : 'teacher';
+      dialogues.push({ speaker: character, character, content: text, text, tts_text: '', emotion: '' });
+    }
+    curSpeaker = null; curLines = [];
+  };
+
+  for (const line of rawText.split('\n')) {
+    if (line.startsWith('##')) continue;
+    const m = labelRe.exec(line);
+    if (m) { flush(); curSpeaker = m[1]; curLines = [m[2].trim()]; }
+    else if (curSpeaker) curLines.push(line);
+  }
+  flush();
+
+  if (!dialogues.length) {
+    showToast('先生:/生徒: ラベルが見つかりませんでした。発話テキストの書式を確認してください。', 'error');
+    return;
+  }
+
+  const res = await api('PUT', `/api/lessons/${lessonId}/sections/${sectionId}`, { dialogues });
+  if (res && res.ok) {
+    showToast(`${dialogues.length} 件の発話に変換しました`);
+    _openLessonIds.add(lessonId);
+    await loadLessons();
+  } else {
+    showToast('変換失敗: ' + (res && res.error ? res.error : '不明'), 'error');
+  }
 }
 
 function parseDisplayProperties(raw) {
@@ -1396,7 +1546,7 @@ function _buildAutoGenerateArea(lessonId, lang, hasSources) {
     : 'padding:8px 20px; background:#bbb; color:#fff; border:none; border-radius:6px; cursor:not-allowed; font-size:0.9rem; font-weight:700;';
   const hint = hasSources
     ? ''
-    : '<span style="font-size:0.78rem; color:#b71c1c; margin-left:8px;">教材ソース（画像/URL）を追加してから生成してください</span>';
+    : '<span style="font-size:0.78rem; color:#b71c1c; margin-left:8px;">教材ソース（画像/URL/テキスト）を追加してから生成してください</span>';
   return `<div class="auto-generate-area" style="margin-bottom:10px;">
     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
       <button class="auto-generate-btn" onclick="startAutoGenerate(${lessonId}, '${lang}', this)"

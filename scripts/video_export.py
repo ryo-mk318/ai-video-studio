@@ -242,67 +242,137 @@ def _list_section_part_paths(
 # WebSocket ドライバー（録画中に visual events を broadcast.html へ送信）
 # ---------------------------------------------------------------------------
 
-async def _drive_ws(events: list[dict], web_port: int):
-    """録画と並行して broadcast.html にタイミング通りイベントを送信する"""
-    try:
-        import websockets
-    except ImportError:
-        logger.error("websockets がインストールされていません: pip install websockets")
-        return
+async def _drive_events(events: list[dict]):
+    """録画と並行して broadcast.html にタイミング通りイベントを直接ブロードキャストする"""
+    from scripts import state
 
-    url = f"ws://localhost:{web_port}/ws/broadcast"
-    try:
-        async with websockets.connect(url, open_timeout=10) as ws:
-            loop_start = asyncio.get_event_loop().time()
+    loop_start = asyncio.get_running_loop().time()
+    logger.info("[video-export] _drive_events 開始: broadcast_clients=%d", len(state.broadcast_clients))
 
-            for evt in events:
-                wait = (loop_start + evt["time"]) - asyncio.get_event_loop().time()
-                if wait > 0:
-                    await asyncio.sleep(wait)
+    for evt in events:
+        wait = (loop_start + evt["time"]) - asyncio.get_event_loop().time()
+        if wait > 0:
+            await asyncio.sleep(wait)
 
-                t = evt["type"]
+        t = evt["type"]
 
-                if t == "lesson_status":
-                    payload = {k: v for k, v in evt.items() if k != "time"}
-                    await ws.send(json.dumps(payload))
+        if t == "lesson_status":
+            payload = {k: v for k, v in evt.items() if k != "time"}
+            logger.info("[video-export] lesson_status 送信: state=%s clients=%d", payload.get("state"), len(state.broadcast_clients))
+            await state.broadcast_overlay(payload)
 
-                elif t == "lesson_text_show":
-                    await ws.send(json.dumps({
-                        "type": "lesson_text_show",
-                        "text": evt["text"],
-                        "section_type": evt["section_type"],
-                    }))
+        elif t == "lesson_text_show":
+            await state.broadcast_overlay({
+                "type": "lesson_text_show",
+                "text": evt["text"],
+                "section_type": evt["section_type"],
+            })
 
-                elif t == "dialogue":
-                    # lipsync 送信
-                    await ws.send(json.dumps({
-                        "type": "lipsync",
-                        "avatar_id": evt["avatar_id"],
-                        "frames": evt["lipsync_frames"],
-                    }))
-                    # 字幕
-                    await ws.send(json.dumps({
-                        "type": "comment",
-                        "avatar_id": evt["avatar_id"],
-                        "author": "ちょび" if evt["avatar_id"] == "teacher" else "生徒",
-                        "text": evt["text"],
-                    }))
-                    # 音声再生時間分待つ（映像側と同期）
-                    await asyncio.sleep(evt["duration"])
-                    await ws.send(json.dumps({
-                        "type": "speaking_end",
-                        "avatar_id": evt["avatar_id"],
-                    }))
+        elif t == "dialogue":
+            await state.broadcast_overlay({
+                "type": "lipsync",
+                "avatar_id": evt["avatar_id"],
+                "frames": evt["lipsync_frames"],
+            })
+            await state.broadcast_overlay({
+                "type": "comment",
+                "avatar_id": evt["avatar_id"],
+                "author": "ちょび" if evt["avatar_id"] == "teacher" else "生徒",
+                "text": evt["text"],
+            })
+            await asyncio.sleep(evt["duration"])
+            await state.broadcast_overlay({
+                "type": "speaking_end",
+                "avatar_id": evt["avatar_id"],
+            })
 
-                elif t == "end":
-                    await ws.send(json.dumps({
-                        "type": "lesson_status",
-                        "state": "stopped",
-                    }))
-                    await ws.send(json.dumps({"type": "lesson_text_hide"}))
+        elif t == "end":
+            await state.broadcast_overlay({"type": "lesson_status", "state": "stopped"})
+            await state.broadcast_overlay({"type": "lesson_text_hide"})
 
-    except Exception as e:
-        logger.error("[video-export] WebSocket送信エラー: %s", e)
+
+async def _inject_lesson_panels(page, events: list[dict]):
+    """Playwright page.evaluate でレッスンパネルを直接表示する（WS配信の補完）"""
+    import json as _json
+
+    loop_start = asyncio.get_running_loop().time()
+    logger.info("[video-export] _inject_lesson_panels 開始")
+
+    for evt in events:
+        wait = (loop_start + evt["time"]) - asyncio.get_running_loop().time()
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+        t = evt["type"]
+
+        try:
+            if t == "lesson_status":
+                state_val = evt.get("state", "")
+                if state_val in ("running", "paused"):
+                    lesson_name = evt.get("lesson_name", "")
+                    sections = evt.get("sections")
+                    kind = evt.get("kind", "lesson")
+                    current_index = evt.get("current_index", 0)
+                    # section_type/title → JS の showLessonProgress が期待するフィールドに変換
+                    mapped = [
+                        {"type": s.get("section_type", ""), "summary": s.get("title", "")}
+                        for s in (sections or [])
+                    ] if sections else None
+                    await page.evaluate(f"""() => {{
+                        if (typeof setLessonMode === 'function') setLessonMode(true);
+                        if (typeof showLessonTitle === 'function')
+                            showLessonTitle({_json.dumps(lesson_name)}, {_json.dumps(kind)});
+                        if ({_json.dumps(mapped is not None and len(mapped) > 0)} && typeof showLessonProgress === 'function')
+                            showLessonProgress({_json.dumps(mapped)}, {current_index}, {_json.dumps(kind)});
+                        else if (typeof updateLessonProgress === 'function')
+                            updateLessonProgress({current_index});
+                    }}""")
+                    logger.info("[video-export] lesson_status inject完了: name=%s sections=%d", lesson_name, len(mapped or []))
+                elif state_val == "stopped":
+                    await page.evaluate("() => { if (typeof setLessonMode === 'function') setLessonMode(false); }")
+
+            elif t == "lesson_text_show":
+                text = evt.get("text", "")
+                section_type = evt.get("section_type", "")
+                await page.evaluate(f"""() => {{
+                    if (typeof showLessonText === 'function')
+                        showLessonText({_json.dumps(text)}, {_json.dumps(section_type)});
+                }}""")
+
+            elif t == "dialogue":
+                avatar_id = evt.get("avatar_id", "teacher")
+                text = evt.get("text", "")
+                frames = evt.get("lipsync_frames", [])
+                duration = evt.get("duration", 3.0)
+                delay = 100  # _lipsyncDelay のデフォルト
+                await page.evaluate(f"""() => {{
+                    const av = window.avatarInstances && window.avatarInstances[{_json.dumps(avatar_id)}];
+                    if (av) {{
+                        av.setLipsync({_json.dumps(frames)});
+                        av.startLipsync();
+                    }}
+                    if (typeof showSubtitle === 'function')
+                        showSubtitle({{
+                            avatar_id: {_json.dumps(avatar_id)},
+                            text: {_json.dumps(text)},
+                            speech: {_json.dumps(text)},
+                            trigger_text: '',
+                            translation: '',
+                            duration: {duration},
+                        }});
+                }}""")
+                await asyncio.sleep(duration)
+                await page.evaluate(f"""() => {{
+                    const av = window.avatarInstances && window.avatarInstances[{_json.dumps(avatar_id)}];
+                    if (av) av.stopLipsync();
+                    if (typeof fadeSubtitle === 'function') fadeSubtitle({_json.dumps(avatar_id)});
+                }}""")
+
+            elif t == "end":
+                await page.evaluate("() => { if (typeof setLessonMode === 'function') setLessonMode(false); }")
+
+        except Exception as e:
+            logger.warning("[video-export] inject失敗 type=%s: %s", t, e)
 
 
 # ---------------------------------------------------------------------------
@@ -340,15 +410,26 @@ async def _record_broadcast(events: list[dict], web_port: int, tmp_dir: Path) ->
         # 録画モードで開く（不要パネルを隠す）
         await page.goto(f"http://localhost:{web_port}/broadcast?recording=1")
 
-        # VRM・THREE.js 読み込み完了まで待つ
-        logger.info("[video-export] VRM読み込み待ち (%.0fs)...", STARTUP_DELAY)
+        # VRM・WebSocket読み込み完了まで待つ（最大30秒）
+        logger.info("[video-export] VRM・WS読み込み待ち...")
+        try:
+            await page.wait_for_function(
+                "() => window.avatarInstances && window.avatarInstances['teacher']",
+                timeout=30000,
+            )
+            logger.info("[video-export] VRM読み込み完了確認")
+        except Exception as e:
+            logger.warning("[video-export] VRM待ちタイムアウト（続行）: %s", e)
 
-        # WebSocket ドライバーを並行起動
-        ws_task = asyncio.create_task(_drive_ws(events, web_port))
+        # イベントドライバーを並行起動
+        # _drive_events: WS経由で lipsync/comment/speaking_end を配信
+        # _inject_lesson_panels: page.evaluate で直接レッスンパネルを表示（WS補完）
+        ws_task = asyncio.create_task(_drive_events(events))
+        inject_task = asyncio.create_task(_inject_lesson_panels(page, events))
 
         # 総再生時間待つ
         await asyncio.sleep(total_duration)
-        await ws_task
+        await asyncio.gather(ws_task, inject_task, return_exceptions=True)
 
         video_webm = await page.video.path()
         await context.close()

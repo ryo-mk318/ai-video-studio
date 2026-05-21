@@ -28,7 +28,8 @@ async function loadVideos() {
           <td style="padding:6px 8px; text-align:right; white-space:nowrap;">${size}</td>
           <td style="padding:6px 8px; white-space:nowrap;">
             <button onclick='playExportedVideo(${rawName})' style="margin-right:8px; padding:4px 10px; background:#7b1fa2; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.76rem;">再生</button>
-            <button onclick='downloadExportedVideo(${rawName})' style="padding:4px 10px; background:#00897b; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.76rem;">保存</button>
+            <button onclick='downloadExportedVideo(${rawName})' style="margin-right:8px; padding:4px 10px; background:#00897b; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.76rem;">保存</button>
+            <button onclick='deleteExportedVideo(${rawName})' style="padding:4px 10px; background:#c62828; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:0.76rem;">削除</button>
           </td>
         </tr>`;
     }).join('');
@@ -141,6 +142,41 @@ async function downloadExportedVideo(filename) {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   } catch (err) {
     showToast('保存に失敗しました: ' + (err.message || String(err)), 'error');
+  }
+}
+
+async function deleteExportedVideo(filename) {
+  if (!window.confirm(`「${filename}」を削除しますか？`)) return;
+
+  try {
+    const resp = await fetch('/api/video/delete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ filename }),
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const data = await resp.json();
+        if (data?.detail) detail = data.detail;
+      } catch (_) {
+        // ignore parse errors and keep HTTP status message
+      }
+      throw new Error(detail);
+    }
+
+    if (typeof showToast === 'function') {
+      showToast('書き出し動画を削除しました');
+    }
+    await loadVideos();
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast('削除に失敗しました: ' + (err.message || String(err)), 'error');
+    } else {
+      alert('削除に失敗しました: ' + (err.message || String(err)));
+    }
   }
 }
 

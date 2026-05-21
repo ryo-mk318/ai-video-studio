@@ -277,9 +277,16 @@ def _create_tables(conn):
             file_path TEXT NOT NULL DEFAULT '',
             url TEXT NOT NULL DEFAULT '',
             original_name TEXT NOT NULL DEFAULT '',
+            text_content TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )
     """)
+    # Migration: lesson_sources に text_content カラムを追加
+    try:
+        conn.execute("ALTER TABLE lesson_sources ADD COLUMN text_content TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    except Exception:
+        pass
     conn.execute("""
         CREATE TABLE IF NOT EXISTS lesson_sections (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

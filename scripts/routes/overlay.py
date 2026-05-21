@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
 from scripts import state
 from scripts.services import todo_service
@@ -274,6 +275,20 @@ async def debug_jslog(request: Request):
     return {"ok": True}
 
 
+class VolumeBody(BaseModel):
+    source: str
+    volume: float
+
+
+@router.post("/api/broadcast/volume")
+async def set_broadcast_volume(body: VolumeBody):
+    """管理画面から音量を保存する"""
+    if body.source in ("master", "tts", "bgm", "se"):
+        db.set_setting(f"volume.{body.source}", body.volume)
+    return {"ok": True}
+
+
+@router.get("/api/broadcast/volume")
 @router.get("/api/broadcast/volumes")
 async def get_broadcast_volumes():
     """broadcast.html用の音量設定を返す（DB優先 → scenes.json → デフォルト）"""
