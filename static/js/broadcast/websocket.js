@@ -48,7 +48,12 @@ function connectWS() {
       // オーバーレイイベント
       case 'comment':
         _pendingSubtitle = data;
-        showSubtitle(data);
+        // 字幕はlipsyncイベント受信時に表示（タイミング同期）
+        // lipsyncが来ない場合のフォールバック（2秒で強制表示）
+        clearTimeout(_pendingSubtitleFallback);
+        _pendingSubtitleFallback = setTimeout(() => {
+          if (_pendingSubtitle) { showSubtitle(_pendingSubtitle); _pendingSubtitle = null; }
+        }, 2000);
         // C#パネルにコメント転送
         if (window.chrome?.webview) {
           window.chrome.webview.postMessage({ _comment: data });
@@ -113,18 +118,20 @@ function connectWS() {
         break;
       }
       case 'lipsync': {
+        clearTimeout(_pendingSubtitleFallback);
         const avatar = getAvatar(data.avatar_id);
         if (avatar && data.frames) {
           const delay = _lipsyncDelay;
           avatar.setLipsync(data.frames);
           clearTimeout(_syncTimer);
-          if (delay > 0) {
-            _syncTimer = setTimeout(() => {
-              if (_pendingSubtitle) { showSubtitle(_pendingSubtitle); _pendingSubtitle = null; }
-              avatar.startLipsync();
-            }, delay);
-          } else {
+          const doStart = () => {
+            if (_pendingSubtitle) { showSubtitle(_pendingSubtitle); _pendingSubtitle = null; }
             avatar.startLipsync();
+          };
+          if (delay > 0) {
+            _syncTimer = setTimeout(doStart, delay);
+          } else {
+            doStart();
           }
           console.log(`[Sync] lipsync: avatar=${data.avatar_id}, ${data.frames.length} frames, delay=${delay}ms`);
         }

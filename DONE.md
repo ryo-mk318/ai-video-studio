@@ -1,5 +1,16 @@
 # DONE
 
+## アバターカメラ調整・字幕タイミング修正
+
+- [x] `static/js/avatar-renderer.js`: `AvatarInstance` に `cameraY`/`cameraZ` 引数を追加し、モデル別に最適化
+  - teacher (inuinu1, 全高0.69m): cameraY=0.4, cameraZ=2.5
+  - student (色違い和服, 全高0.87m): cameraY=0.46, cameraZ=2.7（頭切れ修正）
+- [x] `static/js/broadcast/globals.js`: `_pendingSubtitleFallback` タイマー変数を追加
+- [x] `static/js/broadcast/websocket.js`: 字幕二重表示バグを修正
+  - `comment` イベントで即時表示するのをやめ、`_pendingSubtitle` に保存のみ
+  - `lipsync` イベント（delay=0/delay>0 両ケース）で一元表示するよう統一
+  - lipsync が2秒来ない場合のフォールバック表示タイマーを追加
+
 ## 授業動画スタジオ化 フェーズ3: ワークフロー中心UIへの再構成 → [plans/video-studio-refactor.md](plans/video-studio-refactor.md)
 
 管理画面のタブ順を「ワークフロー優先」に再編し、初期タブを「動画コンテンツ」に変更。設定系タブを視覚的に分離。

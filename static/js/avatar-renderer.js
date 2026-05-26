@@ -155,7 +155,7 @@ function buildGestureClip(gesture, vrm) {
 
 // === AvatarInstance クラス ===
 class AvatarInstance {
-  constructor(canvasId, areaId) {
+  constructor(canvasId, areaId, { cameraY = 0.9, cameraZ = 2.5 } = {}) {
     this.canvas = document.getElementById(canvasId);
     this.area = document.getElementById(areaId);
     if (!this.canvas || !this.area) { this._disabled = true; return; }
@@ -171,8 +171,8 @@ class AvatarInstance {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(20, 1, 0.1, 100);
-    this.camera.position.set(0, 1.2, 3.0);
-    this.camera.lookAt(0, 1.1, 0);
+    this.camera.position.set(0, cameraY, cameraZ);
+    this.camera.lookAt(0, cameraY, 0);
 
     // ライティング
     this.BASE_AMBIENT = 0.75;
@@ -546,12 +546,14 @@ class AvatarInstance {
 window.avatarInstances = {};
 
 // 先生アバター（常に存在）
-const teacherAvatar = new AvatarInstance('avatar-canvas-1', 'avatar-area-1');
+// cameraY=0.4: inuinu1モデルは全高0.7m（耳先含む）のため低めに設定
+const teacherAvatar = new AvatarInstance('avatar-canvas-1', 'avatar-area-1', { cameraY: 0.4, cameraZ: 2.5 });
 window.avatarInstances['teacher'] = teacherAvatar;
 
 // 生徒アバター（canvas存在時のみ）
 if (document.getElementById('avatar-canvas-2')) {
-  const studentAvatar = new AvatarInstance('avatar-canvas-2', 'avatar-area-2');
+  // cameraY=0.46/cameraZ=2.7: 色違い和服モデル(足0.054m〜頭頂0.866m)が上下均等に収まるよう調整
+  const studentAvatar = new AvatarInstance('avatar-canvas-2', 'avatar-area-2', { cameraY: 0.46, cameraZ: 2.7 });
   window.avatarInstances['student'] = studentAvatar;
 }
 

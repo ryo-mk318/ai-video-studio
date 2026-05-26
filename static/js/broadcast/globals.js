@@ -21,6 +21,7 @@ let _previewAudioUrl = null;
 let _lipsyncDelay = 0;
 let _syncTimer = null;
 let _pendingSubtitle = null;
+let _pendingSubtitleFallback = null;  // lipsyncが来ない場合の強制表示タイマー
 
 function applyVolume() {
   // WebView2パネルに音量+syncDelay同期通知
@@ -45,6 +46,9 @@ const customTextLayers = {};
 
 // === 子パネル ===
 const childPanelEls = {};  // id → DOM要素
+
+// === キャプチャレイヤー ===
+const captureLayers = {};  // id → DOM要素（使用時に追加）
 
 // === フローティング設定パネル状態 ===
 const _spPanel = document.getElementById('settings-panel');
